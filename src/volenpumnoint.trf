@@ -12,13 +12,16 @@
 --  write(*,'(a,1p,3g15.5)')'  (AM(Kmarg)-AMini)*UM, AMHT,tburst=',(AM(Kmarg)-AMini)*UM, AMHT,tburst;
 --  pause;
    IF(NREG(Kmarg)==3)THEN;
+      ENG=0.d0;
        --   radioactive pumping 56Ni - 56Fe     
+      If(XMNI>0.d0)then;
       If(KNadap>0)then;
         <*Uniform:  standard uniform heating in Amni   *>;
       else;
         <*foreign:  56Ni profile from foreign model *>; 
       endif;
       <*Anmodel*  heating for separation of var. in an.mod. *>;
+      endif;
       IF((AM(Kmarg)-AMini)*UM<=AMHT & t*Utime>tbeght & t*Utime<=tburst+tbeght)THEN;
         Eng=Eng+Eburst*1.D+38/(AMHT*CMS*tburst);
             -- for Eburst in 1e50 erg & Ueng=1e12 erg/g/s

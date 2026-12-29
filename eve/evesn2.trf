@@ -537,7 +537,8 @@ _Od;
 --sb     restfac=(1.d0-xnifac*XNifor(j))/(1.d0-XNifor(j)); -- unclear
 -- what happens at XNifor=1
      restfac=1.d0; -- sb
-     XNifor(j) = max(xnifac*XNifor(j),1.d-6);
+-- Preserve the supplied Ni56 fraction, including exactly zero.
+     XNifor(j) = xnifac*XNifor(j);
 	_do k = 1, Natom;
             if(k^=Natom-1)then;
                YABUN(k,j) = restfac*YABUN(k,j)/AZ(k);  -- transforming Xabun to Yabun

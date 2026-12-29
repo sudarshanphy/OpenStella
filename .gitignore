@@ -1,0 +1,4 @@
+/stella_runs/
+__pycache__/
+*.pyc
+stella-*.out

@@ -29,6 +29,14 @@ SUBROUTINE Gdepos;
  -- NP must be less than NZ (in zonE INCLUDE)/(2*@NZmax)!!!
  _Includen abo;
  <*C:  Variables and commons *>;
+ -- No radioactive source: skip gamma transport and clear deposition.
+ If(XMNI<=0.d0)then;
+   _Do km=1,Nzon;
+      FJgam(km,1)=0.d0; FJgam(km,2)=0.d0;
+   _od;
+   toldg=t; tnewg=t;
+   return;
+ endif;
  --  Call VTIME(time1);
  -- If(toldg>0.d0)then; -- FJgam known for previous call of Gdepos
 -- If(toldg>0.d0 & t>toldg*1.003d0 & t*utime>day1gam*8.64d5 )then;
