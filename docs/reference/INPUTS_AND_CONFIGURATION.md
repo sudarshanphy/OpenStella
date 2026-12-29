@@ -1,6 +1,6 @@
 # Inputs, units, and configuration reference
 
-[Guide contents](../USER_GUIDE.md) · [CLI options](CLI_OPTIONS.md)
+[Guide contents](../USER_GUIDE.md) · [Settings](SETTINGS.md)
 
 This chapter describes the current FLASH-X workflow and active
 [`begradsepOld.trf`](../../strad/begradsepOld.trf) initializer. Values in
@@ -17,7 +17,7 @@ examples are examples, not physical recommendations for another progenitor.
 | Opacity layout | `src/opacitySample.inc` → work copy `src/opacity.inc` | Before compilation/table generation |
 | Opacity epochs | `daybegl`, `dayendl` in copied opacity front ends | Before opacity compilation |
 | Driver files | `eve.1`, `ronfict.1`, `strad.1` | Choose input/output filenames for each executable |
-| Wrapper overrides | `--days`, `--max-steps`, `--no-decay`, `--opacity-skip` | Modify selected files in the work copy |
+| Wrapper overrides | `end_days`, `max_steps`, `no_decay=True`, `opacity_skip`, `frequency_groups` | Modify selected files in the work copy |
 | Scheduler | wall time, memory, allocation, MPI plugin | Cluster execution environment |
 
 The original files remain unchanged. Inspect **the copied** `.dat`, `.abn`,
@@ -134,7 +134,7 @@ the abundance sum. The separately stored `.xni` profile is divided by the
 same normalization sum. This is why rounded ASCII fractions can change by a
 tiny relative amount without any artificial floor being introduced.
 
-The former physical Ni56 floor of `1e-6` has been removed. With `--no-decay`,
+The former physical Ni56 floor of `1e-6` has been removed. With `no_decay=True`,
 the copied column 20 is set to zero and its fraction is added to copied
 column 18, preserving the abundance sum and Eve's Fe proxy. Column 19
 (stable Ni) is unchanged. The original `.abn` is not edited.
@@ -178,9 +178,9 @@ as the template rather than running this fragment by itself.
 | `KNadap` | signed selector | `-4` | Frequency/opacity/velocity branch and Ni-profile source; see below |
 | `NSTA`, `NSTB` | signed step/file controls | `-2000`, `-1` | Combined with `BEGRUN` and checkpoint existence to select fresh versus continuation records; not simple time bounds |
 | `TcurA` | days | `0` | Inactive start-time selector for the current hydrodynamic path; does not reset the `.hyd` age |
-| `TcurB` | days | `30` | Absolute physical stop age; `--days` or `--end-time-seconds` overrides the copy |
+| `TcurB` | days | `30` | Absolute physical stop age; `end_days` or `end_time_seconds` overrides the copy |
 | `NSTMAX` | steps | `36000` | Step budget added to the initial/read step; rounded to batching constraints; reaching it can stop before `TcurB` |
-| `NDebug` | step | `100000` | Threshold for expensive Jacobian/debug output; raising `--max-steps` moves this threshold beyond the budget |
+| `NDebug` | step | `100000` | Threshold for expensive Jacobian/debug output; raising `max_steps` moves this threshold beyond the budget |
 | `NOUT` | steps | `1000` | Interval for detailed diagnostic printouts |
 | `IOUT` | print selector | `-10` | Zone-printing choice passed to profile diagnostics. Do not assume all historical HDF5 features exist in this build |
 | `MBATCH` | steps | `1000` | Periodic checkpoint/curve saving interval; capped by `Lcurdm=1000` in the active initializer |
@@ -207,7 +207,7 @@ For continuation of an already exploded FLASH model, the supplied examples
 use zero thermal/kinetic bomb energies. Nonzero values can add an additional
 explosion; the wrapper does not decide whether that is physically intended.
 Do not specify a nonzero thermal bomb with zero heated mass or zero duration.
-`--no-decay` does not turn off an explicitly configured thermal bomb.
+`no_decay=True` does not turn off an explicitly configured thermal bomb.
 
 ### Transport and accuracy controls
 
@@ -311,7 +311,9 @@ The runner creates these from the matching templates in `run/`. Editing
 Details of frequency convergence experiments are in the
 [physics/numerics chapter](PHYSICS_AND_NUMERICS.md). Changing `src/zone.inc`
 in the checkout alone is ineffective for this wrapper: preparation derives
-the work copy from **`src/zoneSample.inc`** and then sets `Mzon`.
+the work copy from **`src/zoneSample.inc`** and then sets `Mzon` and any
+explicit `frequency_groups` override. The option takes the actual group
+count, not the legacy base alias; the observer capacity is adjusted too.
 
 ## 8. FLASH-X conversion scripts
 
@@ -378,3 +380,8 @@ Finally, supply a matching `.dat` with the same stem. The converters write
 `.hyd/.abn`, not a complete independently reviewed run configuration. Keep
 the snapshot's physical time and compare the Eve-initialized model against
 FLASH before interpreting the light curve.
+
+The [332-second mapping audit](FLASH_MAPPING_AUDIT.md) quantifies the current
+cut, retained inward/bound material, merging effects, and Eve's first-velocity
+change. It also distinguishes the uncombined generator's energy cut from the
+combined generator's velocity cut.

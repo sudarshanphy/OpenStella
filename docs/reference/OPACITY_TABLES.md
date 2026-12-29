@@ -35,7 +35,7 @@ scattering alone. Misreading that name can double-count or misclassify opacity.
 | `Mfreq` | 130 | Observer/output capacity; `.ph` uses `Mfreq-1 = 129` frequency entries in this path |
 | `Ntab` | 14 | Temperature and density dimensions |
 | `Ns` | 6 | Opacity epoch count |
-| Composition stride `s` | 4 by default | Set by `--opacity-skip` in the new runner |
+| Composition stride `s` | 4 by default | Set by `opacity_skip` in the new runner |
 | Allocated mixture slots `Nm` | `floor(Mzon/s)+1` | Array capacity, not necessarily the count used by all readers |
 
 For 415 zones and stride 4, `Nm=104`. A single `real*4` opacity cube with

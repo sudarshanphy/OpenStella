@@ -165,13 +165,13 @@ optical opacity or a resolved gamma-ray spectrum.
 
 The old Ni56 floor of `1e-6` was removed in this checkout. Default runs retain
 the supplied abundance subject to Eve's normal abundance normalization.
-`--no-decay` transfers radioactive Ni56 to the Fe proxy in the work input,
+`no_decay=True` transfers radioactive Ni56 to the Fe proxy in the work input,
 sets the radioactive source to zero, skips gamma transport when total Ni mass
 is zero, and skips decay heating. Stable Ni is retained.
 
 The thermal-bomb terms in [VOLEN](../../src/volenpumnoint.trf) remain active
 when deliberately configured, even with no Ni. Added kinetic energy is
-handled by the initializer. `--no-decay` is therefore not “all heating off.”
+handled by the initializer. `no_decay=True` is therefore not “all heating off.”
 The current [burnc.trf](../../src/burnc.trf) is a return-only stub: this build
 is not a new explosive-nucleosynthesis calculation.
 
@@ -265,26 +265,46 @@ accuracy result for a weak, bound, recombining z37 model.
 
 ### A 40-versus-100 group experiment
 
-There is currently **no `--frequency-groups` option**. For an advanced trial:
+Set `frequency_groups=40` in build_stella.py SETTINGS and choose a new
+output_dir. Run `python3 build_stella.py`, wait for success, then run
+`python3 run_stella.py` with the same output_dir.
 
-1. Keep a reference branch/work setup at the default source values.
-2. In `src/zoneSample.inc`, change the active `@Nfreq` alias from 96 to 36,
-   because `NFREQ=@Nfreq+4` then gives **40 actual groups**.
-3. Review the active `@Mfreq` observer capacity. The default relationship
-   is base plus 34, equivalent to transport count plus 30; a corresponding
-   trial is 70. Do not make it smaller than the transport/output routines need.
-4. Create a new work directory and regenerate **all** dependent objects,
-   the Eve model and opacity tables. The runner derives `zone.inc` from this
-   template; editing only an old work tree's executable or reusing tables is
-   inconsistent.
-5. Compare the bolometric light curve, integrated radiated energy, ionization
-   front, photospheric history, temperatures, and any colors of interest.
-6. Restore the reference template before another reference run, or use
-   separate source branches/checkouts so simultaneous preparations cannot
-   pick up the wrong grid.
+The option accepts integer counts from 40 through 200; that wrapper range is
+not an accuracy guarantee. Set it to None to retain the template/prepared grid (currently 100).
+Preparation sets `@Nfreq=N-4` and `@Mfreq=N+30` only in the copied `zone.inc`,
+so 40 actual groups use aliases 36 and 70. It rebuilds all components and
+generates matching opacity tables. The source template is unchanged.
 
-The 40-group configuration is a proposed convergence experiment, not a
-configuration validated by the earlier 100-group smoke test.
+Use a separate directory for each comparison. The hydro-only runner reads
+the completed build and has no frequency-count setting.
+Inspect `setup.json` and the copied include to confirm the grid.
+
+Compare the bolometric light curve, integrated radiated energy, ionization
+front, photospheric history, temperatures, and any colors of interest. The
+convergence comparison is still required even when a short build/run test
+succeeds. Reusing old opacity tables with a different compiled grid is
+inconsistent.
+
+### Short local timing comparison
+
+A paired test of the 415-zone input evolved from 332.246474 seconds to the
+first accepted step past 400 seconds, using zero Ni, identical hydro controls,
+six 1–100 day opacity epochs, coarse composition stride 207, GNU `-O2`, and
+one thread. Compilation and table generation were excluded from timing.
+
+| Actual groups | Hydro wall time | Accepted steps | Wall seconds per step |
+| --- | ---: | ---: | ---: |
+| 100 | 84.03 s | 149 | 0.564 |
+| 40 | 26.01 s | 149 | 0.175 |
+
+The measured speedup is about 3.2 for this early segment on this machine.
+The final physical ages are 400.725 and 400.254 seconds respectively, so
+the endpoints agree to within one accepted step. Sparse matrix costs need
+not scale linearly with group count. This single comparison is not a Spock
+benchmark, a prediction for hundreds of days, or a luminosity-convergence
+test. The composition stride also differs from the production default four.
+Raw progress, executable/input/table copies, and `timing.json` are retained
+in the local output library under `z37_frequency_timing_20261229/`.
 
 ### Gray is not the same as fewer groups
 

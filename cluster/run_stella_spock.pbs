@@ -1,0 +1,43 @@
+#!/bin/bash
+#PBS -N stella_run
+#PBS -q workq
+#PBS -l nodes=1:ppn=1
+#PBS -l mem=16gb
+#PBS -l walltime=720:00:00
+#PBS -j oe
+#PBS -k n
+
+set -eo pipefail
+cd "${PBS_O_WORKDIR:?Missing PBS submission directory}"
+# Edit this if the code checkout is installed elsewhere.
+STELLA_CODE_DIR=/projectU/sneopane/OpenStella
+
+# These module names were supplied from Spock's module inventory.
+module purge
+module load openmpi/4.1.5-ucx_mt-gnu-11.4.0 python3/3.12.2
+module list
+set -u
+
+command -v python3
+python3 --version
+
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+
+date
+# Run only after build_stella.py has finished successfully.
+# Use the same submission directory/output_dir as the build.
+# Serial hydro uses one core; no compiler or MPI launcher is invoked.
+python3 -u "$STELLA_CODE_DIR/run_stella.py" &
+runner_pid=$!
+trap 'kill -TERM "$runner_pid" 2>/dev/null || true' TERM INT
+set +e
+wait "$runner_pid"
+runner_status=$?
+if kill -0 "$runner_pid" 2>/dev/null; then
+    wait "$runner_pid"
+    runner_status=$?
+fi
+date
+exit "$runner_status"

@@ -1,0 +1,23 @@
+#!/bin/bash
+#PBS -N stella_build
+#PBS -q workq
+#PBS -l nodes=1:ppn=6
+#PBS -l mem=16gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -k n
+
+set -eo pipefail
+cd "${PBS_O_WORKDIR:?Missing PBS submission directory}"
+# Edit if the code checkout is installed elsewhere.
+STELLA_CODE_DIR=/projectU/sneopane/OpenStella
+module purge
+module load openmpi/4.1.5-ucx_mt-gnu-11.4.0 python3/3.12.2
+module list
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+
+# Edit build_stella.py SETTINGS before submitting. No hydro starts here.
+# Python launches the six opacity ranks itself.
+exec python3 -u "$STELLA_CODE_DIR/build_stella.py"

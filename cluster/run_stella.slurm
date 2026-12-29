@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=stella
 #SBATCH --nodes=1
-#SBATCH --ntasks=6
+#SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=16G
 #SBATCH --time=12:00:00
@@ -13,23 +13,16 @@ set -euo pipefail
 # Add your cluster's account/partition flags to sbatch, and load a matched
 # GNU Fortran (>=10) / MPI environment here, for example:
 # module load PrgEnv-gnu
-# On a Cray environment, pass --mpifc ftn after the model filename.
-
-if [ "$#" -lt 1 ]; then
-    echo "Usage: sbatch [site options] cluster/run_stella.slurm MODEL.hyd [runner options]"
-    exit 1
-fi
+# Run only after build_stella.py finishes. Serial hydro needs one task.
 
 cd "${SLURM_SUBMIT_DIR:?Submit from the OpenStella checkout}"
-model_file=$1
-shift
-run_root=${STELLA_RUN_ROOT:-"$PWD/stella_runs"}
-run_directory="$run_root/stella_${SLURM_JOB_ID}"
+# Keep the same submission directory/output_dir as the completed build.
+STELLA_CODE_DIR="$PWD"
 export OMP_NUM_THREADS=1
 
 # Background + wait lets the batch shell forward Slurm's warning signal to
 # the Python monitor, which records a stop reason and terminates its solver.
-python3 -u run_stella.py "$model_file" --work-dir "$run_directory" "$@" &
+python3 -u "$STELLA_CODE_DIR/run_stella.py" &
 runner_pid=$!
 trap 'kill -TERM "$runner_pid" 2>/dev/null || true' TERM INT
 set +e

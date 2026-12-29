@@ -34,7 +34,7 @@ seconds, and the last physical progress record. Common reasons are:
 | `sustained_small_timestep` | Default: 100 consecutive accepted steps smaller than `1e-10` physical seconds |
 | `no_accepted_step_timeout` | Default: 600 wall seconds without a new accepted step |
 | `nonfinite_progress` | NaN or infinity detected in telemetry |
-| `wall_time_limit` | Explicit `--max-seconds` cap reached |
+| `wall_time_limit` | Explicit `max_seconds` cap reached |
 | `signal_SIGTERM` / `signal_SIGINT` | Monitor received a termination/interruption signal |
 | `process_exit` | Process ended without another classification; inspect exit code, endpoint and logs |
 
@@ -44,7 +44,7 @@ before hydrodynamic status exists. A successful return from the Fortran
 program by itself is insufficient: legacy `STOP` statements may return zero.
 
 If a single implicit solve legitimately takes longer than the watchdog,
-increase `--stall-seconds` based on measured timings. The monitor does not
+increase `stall_seconds` based on measured timings. The monitor does not
 know whether an unaccepted step is making progress internally. Increasing
 a guard threshold does not repair a failing solve.
 
@@ -100,20 +100,20 @@ that changing the initial clock is harmless.
 
 Composition sampling is another independent approximation. In particular,
 the legacy generator/loader has a nondivisible tail-sample discrepancy
-described in that chapter. `--opacity-skip 1` avoids that particular mismatch
+described in that chapter. `opacity_skip=1` avoids that particular mismatch
 and resolves every mixture, at greater generation and storage cost. Compare
 it or a finer stride with the default four for the regions of interest.
 
 Ni-rich FLASH imports need an explicit audit of the Ni/Co/Fe epoch convention;
 the current reduced input does not preserve arbitrary initial Co56. In a
-deliberately non-radioactive experiment, `--no-decay` removes Ni56 and bypasses
+deliberately non-radioactive experiment, `no_decay=True` removes Ni56 and bypasses
 radioactive heating/deposition. The artificial Ni56 floor is removed in both
 radioactive and non-radioactive runs.
 
 ## 5. Restarts and scheduler stops
 
-The wrapper supports staged preparation and execution, not automatic checkpoint
-continuation. `--stage run` starts a prepared run and refuses an existing
+The build and run scripts separate preparation from evolution. run_stella.py
+starts a completed build and refuses an existing
 `run_status.json`. Deleting that file is not a validated restart procedure.
 
 The legacy code has `NSTA/NSTB`, `JSTART`, and binary record continuation
@@ -164,8 +164,10 @@ That historical reproduction used the old Ni floor and coarser opacity setup.
 
 Subsequent checks verified:
 
-- Seven Python regressions for input validation, zero-Ni composition handling,
-  output schedules, opacity age coverage, debug limits, and grid metadata.
+- Twenty Python regressions for input validation, zero-Ni composition handling,
+  output schedules, opacity age coverage, debug limits, grid selection, and
+  build/run isolation, readiness and opacity coverage checks, settings path
+  resolution, invalid settings, obsolete CLI rejection, and task order.
 - A real short zero-Ni 415-zone full-pipeline run, reaching its deliberately
   tiny endpoint in five steps, with zero initialized Ni and normal completion.
 - A separate driver linked to the actual Fortran heating/deposition routines:
@@ -176,6 +178,17 @@ Subsequent checks verified:
 - Compilation of a 300-day setup with stride four, six epochs covering
   1–300 days, and 76 prescribed output times.
 - Monitor SIGTERM handling and Slurm shell syntax.
+- A 40-group full build and short evolution test, using coarse composition
+  sampling for speed: six binary opacity headers each report 40 groups, the
+  observer header contains 69 frequencies, and hydro reaches its tiny endpoint
+  in five accepted steps. This is not a luminosity-convergence benchmark.
+- The settings-based refactor was checked through fresh file preparation,
+  compilation, Eve, opacity generation, and a no-argument Python entry point
+  that completed the same deliberately short five-step evolution.
+- The two-script split was checked with a fresh no-argument build, verifying
+  that build_complete.json existed while no hydro progress/status existed,
+  followed by the independent run script completing five hydro steps. The
+  fixture used 40 groups and coarse composition sampling to keep it short.
 
 The local output directory contains the detailed diagnostic and smoke-test
 artifacts. These checks do **not** constitute a completed 300-day run, cluster
@@ -185,7 +198,7 @@ Fast checks from the checkout root:
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 tools/update_cli_reference.py --check
+python3 tools/update_settings_reference.py --check
 bash -n cluster/run_stella.slurm
 git diff --check
 ```

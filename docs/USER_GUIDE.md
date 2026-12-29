@@ -2,7 +2,7 @@
 
 **Scope:** this repository's GNU build, FLASH-X input workflow, and
 `xstella6y12m.exe` configuration. Audited on 29 December 2026 against the
-source and the new `run_stella.py` wrapper. This is a guide to this checkout,
+source and the build_stella.py/run_stella.py workflow. This is a guide to this checkout,
 not an assertion that every STELLA distribution has the same options.
 
 The repository already contains valuable historical notes in
@@ -18,10 +18,11 @@ behavior from historical possibilities.
 | [Repository and source map](reference/REPOSITORY_AND_SOURCE.md) | Which directory contains what? Which routines run? Where should I edit? |
 | [Physics and numerical methods](reference/PHYSICS_AND_NUMERICS.md) | Which equations and approximations are used? How are recombination and decay handled? |
 | [Inputs and configuration](reference/INPUTS_AND_CONFIGURATION.md) | What do `.hyd`, `.abn`, `.dat`, `.eve`, and `.1` files contain? What are their units? |
-| [Command-line reference](reference/CLI_OPTIONS.md) | Every option accepted by `run_stella.py`, generated from its parser |
+| [Settings reference](reference/SETTINGS.md) | Build-time and runtime settings, generated from both SETTINGS dictionaries |
 | [Opacity tables and grids](reference/OPACITY_TABLES.md) | What is tabulated, how is it stored/interpolated, and why does age matter? |
 | [Outputs and analysis](reference/OUTPUTS_AND_ANALYSIS.md) | How do I obtain luminosity, colors, profiles, and trustworthy time axes? |
 | [Troubleshooting and validation](reference/TROUBLESHOOTING_AND_VALIDATION.md) | What limited a run? How do I check a long recombination calculation? |
+| [332-second FLASH mapping audit](reference/FLASH_MAPPING_AUDIT.md) | What velocity assumptions, cuts, and merging effects are present in z37? |
 
 **First run:** read the quick start below, then inputs, opacity tables, and
 outputs. **Code modification:** start with the source map and numerical-method
@@ -53,34 +54,40 @@ need the older workflow rather than this validator.
 
 ## 2. First run on a cluster
 
-From the checkout root, after loading your site's GNU/MPI modules:
+Edit SETTINGS at the top of build_stella.py to select model_file, output_dir,
+frequency_groups, no_decay, opacity_skip, and the planned end_days (300 by
+default). Build-time choices determine the binary layout and opacity tables.
+Edit SETTINGS in run_stella.py for runtime controls: use the same output_dir,
+choose max_steps, and optionally override end_days inside the prepared opacity
+coverage. Its default end_days=None retains the builder's planned endpoint.
+
+In a compute allocation with the compiler/MPI modules loaded:
 
 ```bash
-sbatch --account=YOUR_ACCOUNT --partition=YOUR_PARTITION \
-  cluster/run_stella.slurm \
-  z37_model/generate_input/z37_2575_0490_comb02.hyd \
-  --no-decay --days 300 --max-steps 1000000
+python3 build_stella.py
+python3 run_stella.py
 ```
 
-Replace the account/partition and review the Slurm template's time and memory
-requests. On a GNU Cray programming environment, the MPI wrapper may be `ftn`;
-pass `--mpifc ftn`. Other sites may require a particular `srun --mpi=...`
-setting through `--mpi-command`. See the shorter
-[cluster operations guide](../CLUSTER_RUN_GUIDE.md) for examples.
+Wait for successful build completion before launching the second command.
+The first prepares, compiles, runs Eve, and makes tables using six MPI ranks;
+the second runs serial hydro using one core. Both scripts take no arguments.
+Shared validation and monitoring live under tools/, keeping the two entry
+scripts short and making their task order visible.
 
-Inside an existing compute allocation, the equivalent Python command is:
+On Spock, submit cluster/build_stella_spock.pbs (six cores), then
+cluster/run_stella_spock.pbs (one core), from the same submission directory.
+The build writes build_complete.json only when ready; the run script requires
+it. The templates refer to /projectU/sneopane/OpenStella for the code; adjust
+that line if installed elsewhere. See the [cluster guide](../CLUSTER_RUN_GUIDE.md)
+for copy/paste submission commands and success dependencies.
 
-```bash
-python3 run_stella.py \
-  z37_model/generate_input/z37_2575_0490_comb02.hyd \
-  --no-decay --days 300 --max-steps 1000000 \
-  --work-dir /your/scratch/path/z37_300d
-```
+The model path resolves from the code checkout, while both output_dir values
+resolve from the launch/submission directory. With output_dir="output",
+submission from run_z37/ produces run_z37/output/. Only job scripts need
+copying; original model and source files stay in the checkout.
 
-The matching `.abn` and `.dat` files must be next to the `.hyd`. A `.abn`,
-`.dat`, or bare model stem can also identify the same set. The work directory
-must be new. Avoid whitespace in it because the legacy Fortran uses shell
-commands when moving output files.
+For Slurm clusters, use the matching build_stella.slurm and run_stella.slurm
+pair with your site's GNU/MPI environment and account/partition options.
 
 ### Dependencies
 
@@ -100,15 +107,18 @@ The template does not provide GPU acceleration.
 
 ### Meaning of this example
 
-- `--no-decay` makes a deliberately non-radioactive model. Omit it to retain
-  the supplied Ni56 profile and its decay heating.
-- `--days 300` is an **absolute physical model age**, not 300 days added to
+- `no_decay=True` makes a deliberately non-radioactive model. Set it to False
+  to retain the supplied Ni56 profile and its decay heating.
+- `end_days=300` is an **absolute physical model age**, not 300 days added to
   the FLASH snapshot. The snapshot's initial clock is retained.
-- `--max-steps 1000000` is a step budget, not a promise of reaching day 300.
+- `max_steps=10000000` is a step budget, not a promise of reaching day 300.
 - There is no default 30-minute cap in this cluster entry point. Your queue's
-  wall time and any explicit `--max-seconds` still apply.
+  wall time and any explicit `max_seconds` still apply.
 - The default opacity composition stride is four zones. It is a numerical
   resolution choice to test, not a demonstrated converged value for z37.
+- `frequency_groups=40` selects a cheaper frequency grid for a fresh test.
+  The default is 100; matching executables and tables are generated
+  automatically. Compare its results with the reference grid.
 
 ## 3. What happens after the command
 
@@ -176,23 +186,19 @@ simulation step of one physical second can cost a fraction of a wall second,
 many wall seconds, or more, depending on the model and matrix solve.
 The first short diagnostic was not a runtime benchmark for hundreds of days.
 
-## 5. Phases, fresh runs, and restart boundaries
+## 5. Fresh builds and restart boundaries
 
-Use `--stage prepare`, `--stage opacity`, and `--stage run` to separate
-operations. Later phases require the same model filename and `--work-dir`.
-Preparation establishes the compiled grid, composition, and opacity epochs.
-Changing `--no-decay` afterward requires a fresh preparation. A later stopping
-age cannot exceed the prepared opacity range without making a new setup.
+build_stella.py establishes the copied model, grid, composition, binary files,
+and opacity epochs in a new output_dir. Changing those physics/grid settings
+requires a fresh build. run_stella.py reads the completed setup; runtime
+settings cannot change its frequency groups or radioactive composition.
+A stopping age beyond the prepared opacity coverage requires a new build.
 
-`--stage run` does **not** mean “resume a finished run.” It launches the
-prepared solver and refuses a directory with an existing recorded run status.
-The legacy Fortran has checkpoint continuation machinery, but this wrapper
-does not automate it. See the restart discussion in the troubleshooting
-chapter before manipulating `.prf`, `.crv`, or `NSTA/NSTB`.
-
-For a new physical experiment, use a new work directory. Reusing old binary
-initial models or opacity tables after changing inputs is a common source
-of mismatched dimensions and misleading results.
+The run script starts the prepared initial model; it does not resume a
+finished hydro run and refuses an existing run_status.json. The legacy
+Fortran has checkpoint continuation machinery, but these scripts do not
+automate it. See the restart discussion in the troubleshooting chapter before
+manipulating .prf/.crv or NSTA/NSTB.
 
 ## 6. Preparing a recombination study
 
@@ -225,9 +231,12 @@ Fortran tests of zero deposition, zero decay heating, retained thermal-bomb
 heating, and retained trace-Ni heating. A 300-day setup was compiled with
 age coverage and prescribed outputs extended appropriately.
 
-The Slurm template was syntax-checked, not submitted on your cluster. A
-full 300-day light curve, a gray implementation, and the proposed 40-group
-convergence experiment have not been validated by these tests.
+The Slurm and Spock PBS templates were syntax-checked, not submitted on your
+cluster. A subsequent 40-group test built fresh executables, generated six
+matching opacity epochs, and completed five hydro steps. Its `.ph` file has
+69 observer frequency entries, consistent with capacity 70. A full 300-day
+light curve, a gray implementation, and 40-versus-100-group scientific
+convergence have not been validated by these short tests.
 
 Earlier logs/notes sometimes called the default “96 groups.” That is the
 legacy base alias: the compiled transport dimension is **100**. The metadata

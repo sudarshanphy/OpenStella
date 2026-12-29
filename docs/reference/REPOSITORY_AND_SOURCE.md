@@ -6,9 +6,11 @@
 
 | Location | Contents and role | Used by the new runner? |
 | --- | --- | --- |
-| [`run_stella.py`](../../run_stella.py) | Filename-based entry point; validation, cluster launcher choice, endpoint/status classification | Yes |
+| [`build_stella.py`](../../build_stella.py) | Short build-settings entry point: prepare, compile, Eve, opacity generation | Yes |
+| [`run_stella.py`](../../run_stella.py) | Short runtime-settings entry point: load completed build and evolve hydro only | Yes |
+| [`tools/stella_workflow.py`](../../tools/stella_workflow.py) | Shared validation, task orchestration, readiness and endpoint checks | Yes |
 | [`tools/run_stella_local.py`](../../tools/run_stella_local.py) | Shared preparation, compilation, input edits, opacity execution, telemetry and watchdog implementation | Yes; must be committed with the entry point |
-| [`cluster/`](../../cluster/) | Slurm batch template; site account/modules/resources must be configured | Optional submission route |
+| [`cluster/`](../../cluster/) | Slurm template and Spock PBS template; review site modules/resources | Optional submission routes |
 | [`modmake/`](../../modmake/) | Conventional location of ASCII hydro/abundance inputs; contains the bundled toy input | Copied; selected FLASH inputs are installed here in the work copy |
 | [`eve/`](../../eve/) | Initial-model preparation source; also an older `eve/run/` template layout | `evesn2.trf` is compiled |
 | [`src/`](../../src/) | Shared includes, EOS, opacity interpolation, physical constants, I/O, heating and utility sources | Yes |
@@ -46,6 +48,9 @@ template in the other layout may have no effect.
 chosen_work_directory/
 ├── setup.json                 # source/input hashes, grid, epochs, build settings
 ├── input_audit.json           # top-level runner's input audit
+├── build_settings.json        # effective preparation settings
+├── build_complete.json        # model/tables are ready for hydro
+├── run_settings.json          # runtime controls selected before evolution
 ├── logs/
 │   ├── trefor-build.log
 │   ├── stella-build.log

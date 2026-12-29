@@ -37,6 +37,22 @@ def grid_counts(zone_text):
             "opacity_epochs": alias("Ns")}
 
 
+def configure_frequency_grid(zone_text, groups):
+    """Set actual transport count and matching observer capacity in a run copy."""
+    if groups is None:
+        return zone_text
+    if type(groups) is not int or not 40 <= groups <= 200:
+        raise ValueError("--frequency-groups must be an integer from 40 through 200")
+    for name, value in (("Nfreq", groups - 4), ("Mfreq", groups + 30)):
+        pattern = r"(?m)^([ \t]*(?:_Define[ \t]+)?@" + name + r"[ \t]+)\d+"
+        zone_text, count = re.subn(pattern, lambda match: match[1] + str(value), zone_text)
+        if count != 1:
+            raise ValueError(f"Expected one active @{name} alias in zoneSample.inc")
+    if grid_counts(zone_text)["frequency_groups"] != groups:
+        raise ValueError("Frequency template does not use the expected NFREQ=@Nfreq+4 layout")
+    return zone_text
+
+
 def edit_dat(path, label, changes):
     """Change selected fields in the numeric record following a .dat label."""
     lines = path.read_text().splitlines()
@@ -110,7 +126,8 @@ def command(argv, cwd, log, env, input_text=None):
                        stderr=subprocess.STDOUT, check=True, **options)
 
 
-def prepare(args, work, env):
+def prepare_files(args, work, env):
+    """Copy sources/inputs and write the selected grids and run controls."""
     if work.exists():
         raise SystemExit(f"Refusing to overwrite existing directory: {work}")
     inputs = args.input_dir.resolve()
@@ -148,6 +165,7 @@ def prepare(args, work, env):
     if getattr(args, "max_steps", None) is not None:
         set_step_limit(dat, args.max_steps)
     zone = (work / "src/zoneSample.inc").read_text()
+    zone = configure_frequency_grid(zone, getattr(args, "frequency_groups", None))
     zone, count = re.subn(r"(?m)^PARAMETER\(Mzon=\d+\);", f"PARAMETER(Mzon={nzone});", zone)
     if count != 1:
         raise SystemExit("Could not set Mzon in zoneSample.inc")
@@ -203,12 +221,16 @@ def prepare(args, work, env):
                     for p in [work / "modmake" / files[0].name, work / "modmake" / files[1].name, dat]},
                 "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()}
     (work / "setup.json").write_text(json.dumps(metadata, indent=2) + "\n")
+
+
+def compile_programs(args, work, env, stella_target="stella6y12m", opacity_target="inner"):
+    """Build Trefor, Eve, the opacity generator, and serial STELLA."""
     command(["make", "CC=" + getattr(args, "cc", "gcc"), "CCOPT=-std=gnu89", "conf", "all", "all95"], work / "trefor", work / "logs/trefor-build.log", env, input_text="Y\n")
     env["PATH"] = str(work / "trefor") + os.pathsep + env["PATH"]
     common = ["SYSTYPE=gfortran", "FC=" + getattr(args, "fc", "gfortran"), "FFLAGS_FIX=" + FIXED, "FFLAGS=" + FREE]
-    command(["make", "-f", "Stellaf90.mak", *common, "eve2", "stella6y12m"], work / "obj", work / "logs/stella-build.log", env)
+    command(["make", "-f", "Stellaf90.mak", *common, "eve2", stella_target], work / "obj", work / "logs/stella-build.log", env)
     command(["make", "-f", "rparlnx.mak", "FC=" + getattr(args, "mpifc", "mpif90"), "FFLAGS_FIX=" + FIXED,
-             "FFLAGS=" + FREE, *BASE.split(), "rad_photo_cross_section.o", "inner"],
+             "FFLAGS=" + FREE, *BASE.split(), "rad_photo_cross_section.o", opacity_target],
             work / "obj", work / "logs/opacity-build.log", env)
     # Original makefiles ignore errors, so check logs and final binaries explicitly.
     for logfile in (work / "logs").glob("*-build.log"):
@@ -218,6 +240,10 @@ def prepare(args, work, env):
     for exe in ("run/eve/eve2.exe", "run/strad/xstella6y12m.exe", "run/vladsf/xinsh.exe"):
         if not (work / exe).is_file():
             raise SystemExit(f"Build did not produce {exe}")
+
+
+def initialize_model(args, work, env):
+    """Select filenames in the driver files, then run Eve."""
     for subdir, template, target, old in (
         ("eve", "evehead.1", "eve.1", "testh"),
         ("vladsf", "ronfhead.1", "ronfict.1", "testh"),
@@ -235,7 +261,15 @@ def prepare(args, work, env):
     for ext in ("mod", "xni"):
         if not (work / "run/eve" / f"{args.model}.{ext}").is_file():
             raise SystemExit(f"Eve failed to produce {ext}; see logs/eve.log")
-    print(f"Prepared {args.model}: {nzone} zones, t={header[0]} seconds", flush=True)
+    setup = json.loads((work / "setup.json").read_text())
+    print(f"Prepared {args.model}: {setup['zones']} zones, t={setup['hyd_start_seconds']} seconds", flush=True)
+
+
+def prepare(args, work, env):
+    """Complete preparation for the older local helper."""
+    prepare_files(args, work, env)
+    compile_programs(args, work, env)
+    initialize_model(args, work, env)
 
 
 def opacity(args, work, env):
