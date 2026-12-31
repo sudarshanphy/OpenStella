@@ -2,8 +2,10 @@
 
 [Guide contents](../USER_GUIDE.md) · [Mapping procedure](INPUTS_AND_CONFIGURATION.md#8-flash-x-conversion-scripts)
 
-Audited on 29 December 2026 using the local FLASH checkpoint 0490 and the
-current paired combined generators:
+This records the **29 December 2026, 10 km/s-cutoff** mapping of local FLASH
+checkpoint 0490. The converters now accept explicit cutoff/preserve/merge
+arguments; see the [current instructions](../../z37_model/generate_input/README.md).
+The historical paired generators were:
 
 - [combined_hyd_flashx_to_stella.py](../../z37_model/generate_input/combined_hyd_flashx_to_stella.py)
 - [combined_abn_flashx_to_stella.py](../../z37_model/generate_input/combined_abn_flashx_to_stella.py)

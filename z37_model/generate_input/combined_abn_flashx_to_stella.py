@@ -1,44 +1,12 @@
 import yt
 import numpy as np
 
-num1 = 490
-fname = "../chk/failed_1dsph_ug_g37_2575_csm_wenoexp1_sphavg_remapped_hdf5_chk_%04d"%(num1)
-species_file = "SpeciesList.txt"
-ncombine = 2   # must match hyd_flashx_to_stella.py
+from flash_mapping import CHECKPOINT, DIRECTORY, settings, select_start, make_blocks
 
-# These are indices AFTER the istart cut.
-# Inclusive ranges
-# Must match the .hyd script.
-preserve_ranges = [(0,96)]
-
-outfile = "z37_2575_%04d_comb%02d_v100.abn"%(num1,ncombine)
-
-
-def make_blocks(Nold, ncombine, preserve_ranges):
-    preserve = np.zeros(Nold, dtype=bool)
-
-    for a, b in preserve_ranges:
-        a = max(a, 0)
-        b = min(b, Nold - 1)
-        if b >= a:
-            preserve[a:b+1] = True
-
-    blocks = []
-    i = 0
-
-    while i < Nold:
-        if preserve[i]:
-            blocks.append((i, i+1))
-            i += 1
-        else:
-            j = i
-            while j < Nold and (not preserve[j]) and (j - i) < ncombine:
-                j += 1
-
-            blocks.append((i, j))
-            i = j
-
-    return blocks
+velocity_cut, keep_cells, ncombine, stem = settings()
+fname = str(CHECKPOINT)
+outfile = DIRECTORY / (stem + ".abn")
+species_file = DIRECTORY / "SpeciesList.txt"
 
 
 ds = yt.load(fname)
@@ -49,22 +17,14 @@ r = np.array(ad[("flash","r")])
 dr = np.array(ad[("flash","dr")])
 rho = np.array(ad[("flash","dens")])
 velx = np.array(ad[("flash","velx")])
-gpot = np.array(ad[("flash","gpot")])
-eint = np.array(ad[("flash","eint")])
 
 rl = r - 0.5 * dr
 rh = r + 0.5 * dr
 cvol = 4.0/3.0 * np.pi * dr * (rl*rl + rl*rh + rh*rh)
 mass_g = cvol * rho
 
-tener = 0.5 * rho * velx * velx + rho * eint + rho * gpot
-#idx = np.argwhere(tener > 0.0).flatten()
-idx = np.argwhere(velx > 1.0e7).flatten()
-
-if len(idx) == 0:
-    raise RuntimeError("No zone found with tener > 0.0")
-
-istart = idx[0]
+# Cut only the inner prefix; preserve physical velocities farther out.
+istart = select_start(r, dr, rho, velx, velocity_cut)
 
 species = []
 with open(species_file, "r") as f:
@@ -89,7 +49,6 @@ def elem(s):
 
 X = {}
 for s in species:
-    print(s)
     X[s] = np.array(ad[("flash", s.ljust(4))])
 
 Nold_all = len(next(iter(X.values())))
@@ -190,7 +149,7 @@ groups_new = [[] for _ in groups]
 
 Nold = len(H)
 
-blocks = make_blocks(Nold, ncombine, preserve_ranges)
+blocks = make_blocks(Nold, ncombine, keep_cells)
 
 for i, j in blocks:
     msum = np.sum(mass_g[i:j])
@@ -203,6 +162,13 @@ groups_new = [np.array(g) for g in groups_new]
 H, He, C, N, O, Ne, Na, Mg, Al, Si, S, Ar, Ca, FePeak, Ni58, Ni56 = groups_new
 
 Nzon = len(H)
+
+# Check composition before writing; do not silently normalize bad input.
+if not all(np.isfinite(g).all() and np.all(g >= 0) for g in groups_new):
+    raise ValueError("Mapped abundances must be finite and nonnegative.")
+Xsum = np.sum(groups_new, axis=0)
+if not np.allclose(Xsum, 1.0, rtol=1e-4, atol=1e-8):
+    raise ValueError("Mapped abundance sums differ from one by more than 1e-4.")
 
 with open(outfile, "w") as f:
     for i in range(Nzon):
@@ -231,14 +197,11 @@ Xsum = H + He + C + N + O + Ne + Na + Mg + Al + Si + S + Ar + Ca + FePeak + Ni58
 
 print("Wrote", outfile)
 print("ncombine =", ncombine)
-print("preserve_ranges =", preserve_ranges)
+print("velocity cutoff (km/s) =", velocity_cut)
+print("inner cells preserved =", keep_cells)
 print("istart =", istart)
 print("old full Nzon =", Nold_all)
 print("old kept Nzon =", Nold)
 print("new Nzon =", Nzon)
 print("Xsum min/max =", Xsum.min(), Xsum.max())
 print("Ni56 sum =", Ni56.sum())
-
-print("first 20 blocks:")
-for b in blocks[:20]:
-    print(b, "size", b[1]-b[0])

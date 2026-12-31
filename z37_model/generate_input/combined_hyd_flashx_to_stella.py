@@ -1,43 +1,11 @@
 import yt
 import numpy as np
 
-num1 = 490
-fname = "../chk/failed_1dsph_ug_g37_2575_csm_wenoexp1_sphavg_remapped_hdf5_chk_%04d"%(num1)
+from flash_mapping import CHECKPOINT, DIRECTORY, settings, select_start, make_blocks
 
-ncombine = 2   # number of zones to combine; use 1 for no combining
-
-# These are indices AFTER the istart cut.
-# Inclusive ranges: (200, 210) keeps 200,201,...,210 as original FLASH cells.
-preserve_ranges = [(0,96)]
-
-outfile = "z37_2575_%04d_comb%02d_v100.hyd"%(num1,ncombine)
-
-
-def make_blocks(Nold, ncombine, preserve_ranges):
-    preserve = np.zeros(Nold, dtype=bool)
-
-    for a, b in preserve_ranges:
-        a = max(a, 0)
-        b = min(b, Nold - 1)
-        if b >= a:
-            preserve[a:b+1] = True
-
-    blocks = []
-    i = 0
-
-    while i < Nold:
-        if preserve[i]:
-            blocks.append((i, i+1))
-            i += 1
-        else:
-            j = i
-            while j < Nold and (not preserve[j]) and (j - i) < ncombine:
-                j += 1
-
-            blocks.append((i, j))
-            i = j
-
-    return blocks
+velocity_cut, keep_cells, ncombine, stem = settings()
+fname = str(CHECKPOINT)
+outfile = DIRECTORY / (stem + ".hyd")
 
 
 ds = yt.load(fname)
@@ -52,11 +20,10 @@ dr = np.array(ad[("flash", "dr")])
 
 rho = np.array(ad[("flash","dens")])
 temp = np.array(ad[("flash","temp")])
+if not np.isfinite(temp).all() or np.any(temp <= 0):
+    raise ValueError("FLASH temperatures must be finite and positive.")
 velx = np.array(ad[("flash","velx")])
-gpot = np.array(ad[("flash","gpot")])
-eint = np.array(ad[("flash","eint")])
 
-tener = 0.5 * rho * velx * velx + rho * eint + rho * gpot
 
 rl = r - 0.5 * dr
 rh = r + 0.5 * dr
@@ -66,13 +33,8 @@ dmass_all = cvol * rho / Msun
 mass_g_all = cvol * rho
 Menc_all = MBH0 + np.cumsum(dmass_all)
 
-#idx = np.argwhere(tener > 0.0).flatten()
-idx = np.argwhere(velx > 1.0e7).flatten()
-
-if len(idx) == 0:
-    raise RuntimeError("No zone found with tener > 0.0")
-
-istart = idx[0]
+# Cut only the inner prefix; preserve physical velocities farther out.
+istart = select_start(r, dr, rho, velx, velocity_cut)
 
 if istart == 0:
     MBH = MBH0
@@ -99,7 +61,7 @@ rho_new = []
 temp_new = []
 velx_new = []
 
-blocks = make_blocks(Nold, ncombine, preserve_ranges)
+blocks = make_blocks(Nold, ncombine, keep_cells)
 
 for i, j in blocks:
     vol_sum = np.sum(cvol[i:j])
@@ -144,7 +106,8 @@ with open(outfile, "w") as f:
 
 print("Wrote", outfile)
 print("ncombine =", ncombine)
-print("preserve_ranges =", preserve_ranges)
+print("velocity cutoff (km/s) =", velocity_cut)
+print("inner cells preserved =", keep_cells)
 print("istart =", istart)
 print("old kept Nzon =", Nold)
 print("new Nzon =", Nzon)
@@ -157,7 +120,3 @@ print("Rout =", rh[-1])
 print("rhoCen =", rhoCen)
 print("v first =", velx[0])
 print("v min/max kept =", velx.min(), velx.max())
-
-print("first 20 blocks:")
-for b in blocks[:20]:
-    print(b, "size", b[1]-b[0])

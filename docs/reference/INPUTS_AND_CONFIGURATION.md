@@ -329,26 +329,25 @@ Both model directories contain separate hydro and abundance converters:
 The links above point to z37. The analogous scripts under
 [`s15_model/generate_input/`](../../s15_model/generate_input/) are separate
 copies; do not assume their hard-coded filenames or cuts are identical.
-These scripts use yt and NumPy and are configured by editing their top-level
-variables, not through `run_stella.py`. Run from their `generate_input/`
-directory because snapshot and `SpeciesList.txt` paths are relative.
-
-For the checked z37 combined pair, the current settings are snapshot 490,
-`ncombine=2`, and `preserve_ranges=[(0,96)]`. Ranges are inclusive, zero-based
-indices **after** the inner cut. Set the snapshot path, output names,
-`ncombine`, and preserved ranges consistently in both scripts. Back up any
-existing outputs or choose new names before running them:
+The converters need yt and NumPy, separately from `run_stella.py`.
+For the z37 combined pair, use the wrapper from the repository directory:
 
 ```bash
-cd z37_model/generate_input
-python3 combined_hyd_flashx_to_stella.py
-python3 combined_abn_flashx_to_stella.py
+python3 z37_model/generate_input/generate_stella_input.py 100 97 2
 ```
 
-The active cut in this pair is the first cell with `velx > 1e6 cm/s`,
-followed by retention of the entire tail. An energy-based cut is commented
-out. The error message still mentions `tener`, so it does not describe the
-active criterion. This procedure does **not** retain only unbound cells:
+The arguments are velocity cutoff in km/s, number of retained inner cells
+to preserve singly, and merge factor for the rest. The example selects the
+first cell with `velx > 1e7 cm/s`, preserves the next 97 cells including that
+cell, and merges the rest in pairs. A final incomplete group is kept. The
+shared `flash_mapping.py` selects snapshot 490 in one place and handles the
+cut and grouping for both converters. Paths resolve from the scripts, so
+launching from another directory also works. The wrapper writes matching
+`z37_2575_0490_v100_k97_c2.hyd` and `.abn` files and copies the existing `.dat`
+template to that stem. Repeating the same settings overwrites that set.
+See the [converter instructions](../../z37_model/generate_input/README.md).
+
+This procedure does **not** retain only unbound cells:
 bound and inward-moving material farther out remains. The core mass is
 `sim_eff_mass` plus the mass excised before that first retained cell.
 
