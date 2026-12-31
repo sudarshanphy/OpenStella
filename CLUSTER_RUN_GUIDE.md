@@ -43,8 +43,9 @@ It does not need the original ASCII inputs or compiler executables to run a
 completed build, but compatible runtime libraries must still be available.
 A recorded hydro run cannot be automatically restarted.
 
-Build workspaces are stored automatically under .stella_builds/ in the
-checkout. Each successful build is preserved, and latest.json points to the
+Set build_dir in build_stella.py to a new named directory, for example
+/projectU/sneopane/OpenStellaBuilds/z37_2575_40g. None generates a name under
+.stella_builds/ in the checkout. Each successful build is preserved, and latest.json points to the
 most recently completed one. Failed builds leave that selection unchanged.
 This cache is ignored by Git.
 

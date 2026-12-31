@@ -12,7 +12,7 @@ import run_stella  # noqa: E402
 NOTES = {
     "model_file": "Model .hyd/.abn/.dat or stem. Relative to the code checkout; matching inputs must be together.",
     "output_dir": "New lean run folder, relative to the launch directory. Only the run script has this setting.",
-    "build_dir": "None selects the latest successful build automatically; an explicit build path selects an older build. Relative paths start at the code checkout.",
+    "build_dir": "Build script: new directory to create; None generates a name under .stella_builds/. Run script: completed build to reuse; None selects the latest successful build. Relative paths start at the code checkout.",
     "end_days": "Absolute physical stopping age in days, not added duration. None retains the input/prepared endpoint unless end_time_seconds is set.",
     "max_steps": "Step budget. None retains the input budget; explicit values also move the debug threshold beyond the budget.",
     "frequency_groups": "Actual transport groups, integer 40..200. None keeps the source template. Fresh binaries and matching tables are built.",
@@ -41,7 +41,7 @@ def render():
 
 [Guide contents](../USER_GUIDE.md) · [Input formats](INPUTS_AND_CONFIGURATION.md)
 
-Edit the six visible choices inside build_stella.py and the three inside
+Edit the seven visible choices inside build_stella.py and the three inside
 run_stella.py. Routine compiler and monitoring choices are inherited from
 BUILD_DEFAULTS and RUN_DEFAULTS in tools/stella_workflow.py:
 
@@ -60,9 +60,11 @@ command-line arguments or asks interactive menu questions.
 
 Build end_days is the planned physical stopping age and determines opacity
 coverage; it is written into the prepared .dat. Build defaults to 300 days.
-Builds are stored automatically under .stella_builds/ in the checkout. There
-is no output-directory setting in the build script. New builds preserve older
-builds; latest.json changes only after the new build succeeds.
+Build build_dir selects a new named build directory, including outside the
+checkout. None generates a directory under .stella_builds/. Existing directories
+are never overwritten. The runtime output_dir is separate. New builds preserve
+older builds; latest.json changes only after the new build succeeds, including
+when building outside the checkout.
 
 ## Run settings
 

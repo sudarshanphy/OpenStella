@@ -15,6 +15,7 @@ Edit build-time choices in `build_stella.py`, run it to completion, then run
 `run_stella.py` for serial hydro. Both take no command-line arguments; their
 SETTINGS dictionaries are documented in [the settings reference](docs/reference/SETTINGS.md).
 
-Builds are kept automatically under `.stella_builds/`. Only `run_stella.py`
+Set `build_dir` in `build_stella.py` to choose a named build directory;
+`None` generates a name under `.stella_builds/`. Only `run_stella.py`
 has an `output_dir` setting; it stages a lean runtime folder from the latest
 successful build. An explicit `build_dir` can select another saved build.

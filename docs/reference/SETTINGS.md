@@ -2,7 +2,7 @@
 
 [Guide contents](../USER_GUIDE.md) · [Input formats](INPUTS_AND_CONFIGURATION.md)
 
-Edit the six visible choices inside build_stella.py and the three inside
+Edit the seven visible choices inside build_stella.py and the three inside
 run_stella.py. Routine compiler and monitoring choices are inherited from
 BUILD_DEFAULTS and RUN_DEFAULTS in tools/stella_workflow.py:
 
@@ -19,6 +19,7 @@ command-line arguments or asks interactive menu questions.
 
 | Setting | Current default | Meaning |
 | --- | --- | --- |
+| `build_dir` | `None` | Build script: new directory to create; None generates a name under .stella_builds/. Run script: completed build to reuse; None selects the latest successful build. Relative paths start at the code checkout. |
 | `model_file` | `'z37_model/generate_input/z37_2575_0490_comb02_v100.hyd'` | Model .hyd/.abn/.dat or stem. Relative to the code checkout; matching inputs must be together. |
 | `frequency_groups` | `40` | Actual transport groups, integer 40..200. None keeps the source template. Fresh binaries and matching tables are built. |
 | `no_decay` | `True` | True removes Ni56 and its heating in the run copy; False retains supplied Ni56. Original inputs are unchanged. |
@@ -29,16 +30,18 @@ command-line arguments or asks interactive menu questions.
 
 Build end_days is the planned physical stopping age and determines opacity
 coverage; it is written into the prepared .dat. Build defaults to 300 days.
-Builds are stored automatically under .stella_builds/ in the checkout. There
-is no output-directory setting in the build script. New builds preserve older
-builds; latest.json changes only after the new build succeeds.
+Build build_dir selects a new named build directory, including outside the
+checkout. None generates a directory under .stella_builds/. Existing directories
+are never overwritten. The runtime output_dir is separate. New builds preserve
+older builds; latest.json changes only after the new build succeeds, including
+when building outside the checkout.
 
 ## Run settings
 
 | Setting | Current default | Meaning |
 | --- | --- | --- |
 | `output_dir` | `'output'` | New lean run folder, relative to the launch directory. Only the run script has this setting. |
-| `build_dir` | `None` | None selects the latest successful build automatically; an explicit build path selects an older build. Relative paths start at the code checkout. |
+| `build_dir` | `None` | Build script: new directory to create; None generates a name under .stella_builds/. Run script: completed build to reuse; None selects the latest successful build. Relative paths start at the code checkout. |
 | `end_days` | `20` | Absolute physical stopping age in days, not added duration. None retains the input/prepared endpoint unless end_time_seconds is set. |
 
 

@@ -9,6 +9,7 @@ from tools import stella_workflow as workflow
 # ================= EDIT BUILD SETTINGS HERE =================
 SETTINGS = {
     **workflow.BUILD_DEFAULTS,     # Compiler defaults; normally leave these alone
+    "build_dir": None,            # Or a new named directory, e.g. /projectU/sneopane/OpenStellaBuilds/z37_2575_40g
     "model_file": "z37_model/generate_input/z37_2575_0490_comb02_v100.hyd",
     "frequency_groups": 40,      # 40..200; fixed for this build
     "no_decay": True,             # False retains supplied Ni56 heating
@@ -16,7 +17,7 @@ SETTINGS = {
     "end_days": 300.0,            # Planned stop; tables cover at least this age
     "mpi_command": "mpirun --oversubscribe -n {ranks} {exe}",  # Local laptop; None for auto on cluster
 }
-# Builds are stored automatically under .stella_builds/ in the code checkout.
+# build_dir=None stores builds automatically under .stella_builds/.
 # The run script alone selects an output directory.
 
 

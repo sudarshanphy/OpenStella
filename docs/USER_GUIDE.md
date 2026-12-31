@@ -81,8 +81,9 @@ it. The templates refer to /projectU/sneopane/OpenStella for the code; adjust
 that line if installed elsewhere. See the [cluster guide](../CLUSTER_RUN_GUIDE.md)
 for copy/paste submission commands and success dependencies.
 
-The builder stores sources and compiled/prepared files automatically under
-.stella_builds/ in the code checkout. It has no output-directory setting.
+The builder stores sources and compiled/prepared files in its build_dir.
+Choose a new named path, or leave None to generate one under .stella_builds/.
+The separate runtime output_dir is chosen by the run script.
 The run script selects the latest completed build (or a specific build_dir)
 and stages only runtime files into its new output_dir. Sources, objects,
 Eve/opacity executables, and build logs remain in the build cache.

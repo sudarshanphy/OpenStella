@@ -176,8 +176,18 @@ def configure_build(settings):
     args.opacity_template = engine.ROOT / "src/opacitySample.inc"
     grid = engine.configure_frequency_grid((engine.ROOT / "src/zoneSample.inc").read_text(), args.frequency_groups)
     groups = engine.grid_counts(grid)["frequency_groups"]
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
-    work = BUILD_ROOT / f"{args.model}_{groups}g_{stamp}"
+    if args.build_dir is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+        work = BUILD_ROOT / f"{args.model}_{groups}g_{stamp}"
+    else:
+        work = Path(args.build_dir).expanduser()
+        if not work.is_absolute():
+            work = engine.ROOT / work
+        work = work.resolve()
+        if any(c.isspace() for c in str(work)):
+            raise ValueError("build_dir cannot contain whitespace")
+    if work.exists():
+        raise ValueError("build_dir already exists; choose a new directory or reuse it with run_stella.py")
     args.work_dir = work
     audit = inspect_inputs(stem)
     if dat_record(engine.ROOT / "run/eve/sn2.eve", "expfac") != [1.0,1.0,1.0,1.0]:
@@ -220,6 +230,7 @@ def finish_build(run):
     (run.work / "build_complete.json").write_text(json.dumps(marker,indent=2)+"\n")
     # Publish only completed builds. A failed build leaves the previous selection intact.
     selection = {"build_dir": str(run.work), **marker}
+    BUILD_ROOT.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=BUILD_ROOT, prefix="latest_", delete=False) as stream:
         json.dump(selection, stream, indent=2)
         stream.write("\n")
