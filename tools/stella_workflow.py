@@ -4,6 +4,8 @@ Scientific equations remain in Fortran. Public entry scripts contain the user
 settings and phase order; this module keeps file checks and monitoring shared.
 """
 from dataclasses import dataclass
+from datetime import datetime, timezone
+import tempfile
 import json
 import math
 import os
@@ -16,6 +18,26 @@ import sys
 from types import SimpleNamespace
 
 from tools import run_stella_local as engine
+
+BUILD_ROOT = engine.ROOT / ".stella_builds"
+
+# Routine compiler and monitoring choices. The entry scripts expose only the
+# settings normally changed between models. These remain overridable in Python.
+BUILD_DEFAULTS = {
+    "end_time_seconds": None,
+    "cc": "gcc",
+    "fc": "gfortran",
+    "mpifc": "mpif90",
+    "launcher": "auto",
+}
+RUN_DEFAULTS = {
+    "end_time_seconds": None,
+    "max_steps": 10_000_000,
+    "max_seconds": None,
+    "small_dt": 1e-10,
+    "small_dt_steps": 100,
+    "stall_seconds": 600,
+}
 
 
 @dataclass
@@ -141,9 +163,6 @@ def configure_build(settings):
         raise ValueError("no_decay must be True or False")
     positive("opacity_skip", args.opacity_skip, integer=True)
     args.end_time_seconds = stopping_seconds(args)
-    work = output_path(args.output_dir)
-    if work.exists():
-        raise ValueError(f"Refusing to overwrite existing directory: {work}; choose a new output_dir")
     stem = Path(args.model_file).expanduser()
     if not stem.is_absolute():
         stem = engine.ROOT / stem
@@ -153,11 +172,13 @@ def configure_build(settings):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", stem.name):
         raise ValueError("model name must be at most 40 letters, digits, underscores, or hyphens")
     args.model, args.input_dir = stem.name, stem.parent
-    args.work_dir = work
     args.max_steps = None  # The hydro runner selects its own runtime step budget.
     args.opacity_template = engine.ROOT / "src/opacitySample.inc"
     grid = engine.configure_frequency_grid((engine.ROOT / "src/zoneSample.inc").read_text(), args.frequency_groups)
     groups = engine.grid_counts(grid)["frequency_groups"]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    work = BUILD_ROOT / f"{args.model}_{groups}g_{stamp}"
+    args.work_dir = work
     audit = inspect_inputs(stem)
     if dat_record(engine.ROOT / "run/eve/sn2.eve", "expfac") != [1.0,1.0,1.0,1.0]:
         raise ValueError("FLASH continuation expects expfac, velofac, rhofac, xnifac = 1 in run/eve/sn2.eve")
@@ -197,7 +218,14 @@ def finish_build(run):
     marker={"model":run.args.model,"frequency_groups":run.frequency_groups,
             "opacity_time_bounds_days":run.args.opacity_time_bounds}
     (run.work / "build_complete.json").write_text(json.dumps(marker,indent=2)+"\n")
-    print(f"Build complete: {run.work}\nReady for python3 run_stella.py",flush=True)
+    # Publish only completed builds. A failed build leaves the previous selection intact.
+    selection = {"build_dir": str(run.work), **marker}
+    with tempfile.NamedTemporaryFile(mode="w", dir=BUILD_ROOT, prefix="latest_", delete=False) as stream:
+        json.dump(selection, stream, indent=2)
+        stream.write("\n")
+        temporary = Path(stream.name)
+    os.replace(temporary, BUILD_ROOT / "latest.json")
+    print(f"Build complete: {run.work}\nSelected as latest build. Ready for python3 run_stella.py",flush=True)
 
 
 def load_prepared_run(settings):
@@ -209,9 +237,20 @@ def load_prepared_run(settings):
     positive("small_dt",args.small_dt)
     positive("small_dt_steps",args.small_dt_steps,integer=True)
     positive("stall_seconds",args.stall_seconds)
-    work=output_path(args.output_dir)
-    if (work / "run_status.json").exists():
-        raise ValueError("This directory already has a recorded hydro run; automatic restart is not implemented")
+    destination=output_path(args.output_dir)
+    if destination.exists():
+        raise ValueError(f"Refusing to overwrite existing run directory: {destination}; choose a new output_dir")
+    if args.build_dir is None:
+        selection=BUILD_ROOT / "latest.json"
+        if not selection.is_file():
+            raise ValueError("No completed build selected; run build_stella.py first")
+        work=Path(json.loads(selection.read_text())["build_dir"])
+    else:
+        work=Path(args.build_dir).expanduser()
+        if not work.is_absolute():
+            work=engine.ROOT / work
+        work=work.resolve()
+    args.build_dir=str(work)
     if not (work / "build_complete.json").is_file():
         raise ValueError(f"Build is not marked complete in {work}; finish build_stella.py first")
     setup=json.loads((work / "setup.json").read_text())
@@ -239,7 +278,27 @@ def load_prepared_run(settings):
     if target/86400>args.opacity_time_bounds[1]*(1+1e-12):
         raise ValueError("stopping age exceeds prepared opacity coverage; rebuild with a later end_days")
     audit={"hyd_start_seconds":setup["hyd_start_seconds"],"zones":setup["zones"]}
-    return Run(args,work,environment(),audit,target,groups)
+    return Run(args,destination,environment(),audit,target,groups)
+
+
+def stage_run_files(run):
+    """Copy only runtime inputs; leave all sources, objects, and build logs in the cache."""
+    source=Path(run.args.build_dir)
+    model=run.args.model
+    files=["setup.json", "build_complete.json", "src/zone.inc",
+           "run/strad/xstella6y12m.exe", "run/strad/strad.1", f"run/strad/{model}.dat",
+           f"run/eve/{model}.mod", f"run/eve/{model}.xni"]
+    files += [f"run/vladsf/{model}.{ext}" for ext in ("1","2","3","4","5","6","ab")]
+    files += [name for name in ("input_audit.json","build_settings.json") if (source/name).is_file()]
+    run.work.mkdir(parents=True,exist_ok=False)
+    for name in files:
+        target=run.work/name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(source/name,target)
+    # Repair cached builds made with the old, excessively padded filename line.
+    engine.write_stella_driver(run.work / "run/strad/strad.1", model)
+    for directory in ("logs","res"):
+        (run.work/directory).mkdir()
 
 
 def update_run_controls(run):

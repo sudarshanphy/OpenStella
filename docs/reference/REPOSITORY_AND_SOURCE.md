@@ -42,33 +42,36 @@ Do not confuse `run/eve/` with `eve/run/`, or `run/strad/` with `strad/run/`.
 The new runner executes in **`work/run/...`**. Editing a duplicate historical
 template in the other layout may have no effect.
 
-## 2. A generated work tree
+## 2. Build cache and lean run folders
 
 ```text
-chosen_work_directory/
+.stella_builds/model_groups_timestamp/
 ├── setup.json                 # source/input hashes, grid, epochs, build settings
 ├── input_audit.json           # top-level runner's input audit
 ├── build_settings.json        # effective preparation settings
 ├── build_complete.json        # model/tables are ready for hydro
-├── run_settings.json          # runtime controls selected before evolution
 ├── logs/
 │   ├── trefor-build.log
 │   ├── stella-build.log
 │   ├── opacity-build.log
 │   ├── eve.log
-│   ├── opacity.log
-│   └── stella.log
+│   └── opacity.log
 ├── src/, eve/, strad/, vladsf/, sparse/, trefor/   # copied sources and data
 ├── obj/                       # .o, .mod, include links, local .trfrc
 ├── modmake/model.hyd, model.abn
 ├── run/
 │   ├── eve/                   # eve2.exe, eve.1, model.mod, model.xni, model.rho
 │   ├── vladsf/                # xinsh.exe, ronfict.1, model.1 ... model.6, model.ab
-│   └── strad/                 # xstella6y12m.exe, strad.1, model.dat,
-│                              # progress.tsv, active results and checkpoints
-├── res/                       # selected products moved here on normal exit
-└── run_status.json            # hydrodynamic monitor + wrapper endpoint result
+│   └── strad/                 # xstella6y12m.exe, strad.1, model.dat
+└── res/                       # empty during build; results go to the run folder
 ```
+
+The source/object tree above stays in the build cache. The runner stages only
+setup.json, build_complete.json, optional provenance, src/zone.inc,
+run/eve/model.mod and .xni, the seven model opacity files, and
+run/strad/{executable,strad.1,model.dat} into your chosen output folder.
+It creates logs/ and res/ there, then writes run_settings.json and results.
+A run folder contains no source tree or compiler object/module files.
 
 The compiler's `obj/*.mod` files are **Fortran module interfaces**.
 `run/eve/model.mod` is a **binary stellar initial model**. They share a suffix

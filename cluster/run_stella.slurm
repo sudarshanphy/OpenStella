@@ -16,7 +16,7 @@ set -euo pipefail
 # Run only after build_stella.py finishes. Serial hydro needs one task.
 
 cd "${SLURM_SUBMIT_DIR:?Submit from the OpenStella checkout}"
-# Keep the same submission directory/output_dir as the completed build.
+# Select the desired run output_dir; build_dir=None uses the latest successful build.
 STELLA_CODE_DIR="$PWD"
 export OMP_NUM_THREADS=1
 

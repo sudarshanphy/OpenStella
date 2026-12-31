@@ -10,7 +10,7 @@ ncombine = 2   # number of zones to combine; use 1 for no combining
 # Inclusive ranges: (200, 210) keeps 200,201,...,210 as original FLASH cells.
 preserve_ranges = [(0,96)]
 
-outfile = "z37_2575_%04d_comb%02d.hyd"%(num1,ncombine)
+outfile = "z37_2575_%04d_comb%02d_v100.hyd"%(num1,ncombine)
 
 
 def make_blocks(Nold, ncombine, preserve_ranges):
@@ -67,7 +67,7 @@ mass_g_all = cvol * rho
 Menc_all = MBH0 + np.cumsum(dmass_all)
 
 #idx = np.argwhere(tener > 0.0).flatten()
-idx = np.argwhere(velx > 1.0e6).flatten()
+idx = np.argwhere(velx > 1.0e7).flatten()
 
 if len(idx) == 0:
     raise RuntimeError("No zone found with tener > 0.0")

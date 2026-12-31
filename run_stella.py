@@ -8,14 +8,10 @@ from tools import stella_workflow as workflow
 
 # ================= EDIT RUN SETTINGS HERE =================
 SETTINGS = {
-    "output_dir": "output",       # Same folder used by build_stella.py
-    "end_days": None,             # None uses the endpoint selected during build
-    "end_time_seconds": None,     # Alternative absolute age; end_days must be None
-    "max_steps": 10_000_000,
-    "max_seconds": None,          # Optional hydro wall-time cap, seconds
-    "small_dt": 1e-10,            # Stop after sustained tiny accepted steps
-    "small_dt_steps": 100,
-    "stall_seconds": 600,         # Wall seconds with no accepted step
+    **workflow.RUN_DEFAULTS,      # Step budget and monitoring; normally leave alone
+    "output_dir": "output",       # New run folder, relative to launch directory
+    "build_dir": None,            # None selects the latest successful build
+    "end_days": 20,              # Absolute age in days; None uses build endpoint
 }
 # Group count, composition, and model identity are read from the completed build.
 
@@ -23,6 +19,7 @@ SETTINGS = {
 def main(settings=None):
     run = workflow.load_prepared_run(workflow.merge_settings(SETTINGS, settings))
     workflow.print_summary(run)
+    workflow.stage_run_files(run)
     workflow.update_run_controls(run)
     return workflow.run_hydrodynamics(run)
 

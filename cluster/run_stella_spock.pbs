@@ -27,7 +27,7 @@ export MKL_NUM_THREADS=1
 
 date
 # Run only after build_stella.py has finished successfully.
-# Use the same submission directory/output_dir as the build.
+# The run selects the latest completed build and creates its own output_dir.
 # Serial hydro uses one core; no compiler or MPI launcher is invoked.
 python3 -u "$STELLA_CODE_DIR/run_stella.py" &
 runner_pid=$!

@@ -54,10 +54,10 @@ need the older workflow rather than this validator.
 
 ## 2. First run on a cluster
 
-Edit SETTINGS at the top of build_stella.py to select model_file, output_dir,
+Edit SETTINGS at the top of build_stella.py to select model_file,
 frequency_groups, no_decay, opacity_skip, and the planned end_days (300 by
 default). Build-time choices determine the binary layout and opacity tables.
-Edit SETTINGS in run_stella.py for runtime controls: use the same output_dir,
+Edit SETTINGS in run_stella.py to choose a new output_dir and runtime controls;
 choose max_steps, and optionally override end_days inside the prepared opacity
 coverage. Its default end_days=None retains the builder's planned endpoint.
 
@@ -81,10 +81,15 @@ it. The templates refer to /projectU/sneopane/OpenStella for the code; adjust
 that line if installed elsewhere. See the [cluster guide](../CLUSTER_RUN_GUIDE.md)
 for copy/paste submission commands and success dependencies.
 
-The model path resolves from the code checkout, while both output_dir values
-resolve from the launch/submission directory. With output_dir="output",
-submission from run_z37/ produces run_z37/output/. Only job scripts need
-copying; original model and source files stay in the checkout.
+The builder stores sources and compiled/prepared files automatically under
+.stella_builds/ in the code checkout. It has no output-directory setting.
+The run script selects the latest completed build (or a specific build_dir)
+and stages only runtime files into its new output_dir. Sources, objects,
+Eve/opacity executables, and build logs remain in the build cache.
+
+Model paths resolve from the code checkout; run output_dir resolves from the
+launch directory. With output_dir="output", launching from run_z37/ writes
+run_z37/output/. Multiple fresh run folders may reuse one saved build.
 
 For Slurm clusters, use the matching build_stella.slurm and run_stella.slurm
 pair with your site's GNU/MPI environment and account/partition options.
@@ -189,7 +194,7 @@ The first short diagnostic was not a runtime benchmark for hundreds of days.
 ## 5. Fresh builds and restart boundaries
 
 build_stella.py establishes the copied model, grid, composition, binary files,
-and opacity epochs in a new output_dir. Changing those physics/grid settings
+and opacity epochs in an automatic .stella_builds/ workspace. Changing those physics/grid settings
 requires a fresh build. run_stella.py reads the completed setup; runtime
 settings cannot change its frequency groups or radioactive composition.
 A stopping age beyond the prepared opacity coverage requires a new build.

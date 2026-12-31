@@ -265,9 +265,9 @@ accuracy result for a weak, bound, recombining z37 model.
 
 ### A 40-versus-100 group experiment
 
-Set `frequency_groups=40` in build_stella.py SETTINGS and choose a new
-output_dir. Run `python3 build_stella.py`, wait for success, then run
-`python3 run_stella.py` with the same output_dir.
+Set `frequency_groups=40` in build_stella.py SETTINGS and build successfully.
+Then choose a fresh output_dir in run_stella.py and run it. The latest
+successful build is selected automatically; build_dir can pin a specific one.
 
 The option accepts integer counts from 40 through 200; that wrapper range is
 not an accuracy guarantee. Set it to None to retain the template/prepared grid (currently 100).

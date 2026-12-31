@@ -17,6 +17,18 @@ from tools import run_stella_local as engine
 
 
 class StellaRunnerTests(unittest.TestCase):
+    def test_long_profile_name_fits_fortran_driver_record(self):
+        model = "z37_2575_0490_comb02_v100"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strad.1"
+            engine.write_stella_driver(path, model)
+            record = path.read_text().splitlines()[1]
+            self.assertLessEqual(len(record), 160)
+            self.assertEqual(record[:160].split(),
+                             [model, model + ".res", model, model, model + ".1"])
+            with self.assertRaisesRegex(ValueError, "160-character"):
+                engine.write_stella_driver(path, "x" * 40)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -145,9 +157,10 @@ class StellaRunnerTests(unittest.TestCase):
         output = Path.cwd() / "unused_settings_test_output"
         with mock.patch.object(workflow.shutil, "which", return_value="/usr/bin/tool"):
             run = workflow.configure_build(workflow.merge_settings(builder.SETTINGS,
-                       {"output_dir": "unused_settings_test_output"}))
+                       {"frequency_groups": 100, "end_days": 300, "end_time_seconds": None}))
         self.assertEqual(run.args.input_dir, engine.ROOT / "z37_model/generate_input")
-        self.assertEqual(run.work, output)
+        self.assertEqual(run.work.parent, workflow.BUILD_ROOT)
+        self.assertNotIn("output_dir", builder.SETTINGS)
         self.assertEqual(run.target_seconds, 300*86400)
         self.assertEqual(run.frequency_groups, 100)
         self.assertFalse(output.exists())
@@ -157,7 +170,7 @@ class StellaRunnerTests(unittest.TestCase):
         for invalid in ({"end_days": 0}, {"end_days": float("nan")}, {"no_decay": "False"},
                         {"end_time_seconds": 500}, {"opacity_skip": 1.5}, {"stage": "run"}):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                builder.main({"model_file": str(self.stem), "output_dir": str(output), **invalid})
+                builder.main({"model_file": str(self.stem), **invalid})
         self.assertFalse(output.exists())
 
     def test_build_runs_preparation_through_tables_but_never_hydro(self):
@@ -190,7 +203,7 @@ class StellaRunnerTests(unittest.TestCase):
         for suffix in (".hyd", ".abn", ".dat"):
             self.stem.with_suffix(suffix).unlink()
         with mock.patch.object(workflow.shutil, "which", side_effect=AssertionError("compiler lookup")):
-            run = workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"output_dir": str(work)}))
+            run = workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"build_dir": str(work), "output_dir": str(work.parent / "run"), "end_days": None, "end_time_seconds": None}))
         self.assertEqual(run.args.model, "test")
         self.assertEqual(run.frequency_groups, 40)
         self.assertEqual(run.target_seconds, 30*86400)
@@ -204,10 +217,10 @@ class StellaRunnerTests(unittest.TestCase):
         work = self.prepared()
         (work / "run/vladsf/test.6").unlink()
         with self.assertRaisesRegex(SystemExit, "Missing or empty opacity table"):
-            workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"output_dir": str(work)}))
+            workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"build_dir": str(work), "output_dir": str(work.parent / "run")}))
         (work / "build_complete.json").unlink()
         with self.assertRaisesRegex(ValueError, "finish build_stella.py first"):
-            workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"output_dir": str(work)}))
+            workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"build_dir": str(work), "output_dir": str(work.parent / "run")}))
 
     def test_runner_rejects_changed_grid_and_excess_age_before_editing_dat(self):
         work = self.prepared()
@@ -215,28 +228,67 @@ class StellaRunnerTests(unittest.TestCase):
         original = dat.read_text()
         with self.assertRaisesRegex(ValueError, "exceeds prepared opacity coverage"):
             workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS,
-                                      {"output_dir": str(work), "end_days": 301}))
+                                      {"build_dir": str(work), "output_dir": str(work.parent / "run"), "end_days": 301}))
         (work / "src/zone.inc").write_text((engine.ROOT / "src/zoneSample.inc").read_text())
         with self.assertRaisesRegex(ValueError, "differs from the completed build"):
-            workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"output_dir": str(work)}))
+            workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS, {"build_dir": str(work), "output_dir": str(work.parent / "run")}))
         self.assertEqual(dat.read_text(), original)
 
     def test_runner_never_calls_build_tasks_and_checks_completion(self):
         work = self.prepared()
-        result = {"exit_code": 0, "last_progress": [10,30*86400,1,1], "reason": "process_exit"}
+        def evolve(args, destination, env):
+            (destination / "logs/stella.log").write_text("")
+            return {"exit_code": 0, "last_progress": [10,30*86400,1,1], "reason": "process_exit"}
         with mock.patch.object(engine, "prepare_files") as prepare, \
              mock.patch.object(engine, "compile_programs") as compile_code, \
              mock.patch.object(engine, "initialize_model") as eve, \
              mock.patch.object(engine, "opacity") as opacity, \
-             mock.patch.object(engine, "evolve", return_value=result), \
+             mock.patch.object(engine, "evolve", side_effect=evolve), \
              contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(runner.main({"output_dir": str(work)}), 0)
+            self.assertEqual(runner.main({"build_dir": str(work), "output_dir": str(work.parent / "run")}), 0)
         for task in (prepare, compile_code, eve, opacity):
             task.assert_not_called()
-        self.assertTrue(json.loads((work / "run_status.json").read_text())["completed"])
-        self.assertTrue((work / "run_settings.json").exists())
-        with self.assertRaisesRegex(ValueError, "already has a recorded hydro run"):
-            runner.main({"output_dir": str(work)})
+        destination=work.parent / "run"
+        self.assertTrue(json.loads((destination / "run_status.json").read_text())["completed"])
+        self.assertTrue((destination / "run_settings.json").exists())
+        self.assertFalse((work / "run_status.json").exists())
+        self.assertFalse((destination / "eve").exists())
+        self.assertEqual(list((destination / "src").iterdir()), [destination / "src/zone.inc"])
+        with self.assertRaisesRegex(ValueError, "Refusing to overwrite existing run directory"):
+            runner.main({"build_dir": str(work), "output_dir": str(work.parent / "run")})
+
+    def test_latest_build_selection_and_runtime_copies_are_independent(self):
+        source=self.prepared()
+        original=(source / "run/strad/test.dat").read_bytes()
+        cache=Path(self.temporary.name) / "cache"
+        cache.mkdir()
+        (cache / "latest.json").write_text(json.dumps({"build_dir":str(source)}))
+        with mock.patch.object(workflow,"BUILD_ROOT",cache):
+            for name,days in (("run1",10),("run2",20)):
+                run=workflow.load_prepared_run(workflow.merge_settings(runner.SETTINGS,
+                      {"output_dir":str(source.parent/name),"end_days":days}))
+                workflow.stage_run_files(run)
+                workflow.update_run_controls(run)
+                self.assertEqual(workflow.dat_record(run.work / "run/strad/test.dat","abs(NSTA)")[3],days)
+                self.assertNotEqual((run.work / "run/strad/test.dat").stat().st_ino,
+                                    (source / "run/strad/test.dat").stat().st_ino)
+                self.assertFalse((run.work / "trefor").exists())
+        self.assertEqual((source / "run/strad/test.dat").read_bytes(),original)
+
+    def test_only_completed_build_is_published_as_latest(self):
+        source=self.prepared()
+        cache=Path(self.temporary.name) / "cache"
+        cache.mkdir()
+        args=mock.Mock(model="test",opacity_time_bounds=[1,300])
+        build=workflow.Run(args,source,{}, {},300*86400,40)
+        with mock.patch.object(workflow,"BUILD_ROOT",cache), contextlib.redirect_stdout(io.StringIO()):
+            workflow.finish_build(build)
+            selected=(cache/"latest.json").read_bytes()
+            self.assertEqual(json.loads(selected)["build_dir"],str(source))
+            (source / "run/vladsf/test.6").unlink()
+            with self.assertRaises(SystemExit):
+                workflow.finish_build(build)
+            self.assertEqual((cache/"latest.json").read_bytes(),selected)
 
     def test_runtime_rejects_invalid_values(self):
         for invalid in ({"max_steps": 1.5}, {"small_dt_steps": 0}, {"stall_seconds": float("inf")},

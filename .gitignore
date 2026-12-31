@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 stella-*.out
+
+/.stella_builds/
+/output/

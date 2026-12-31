@@ -2,8 +2,9 @@
 
 [Guide contents](../USER_GUIDE.md) · [Input formats](INPUTS_AND_CONFIGURATION.md)
 
-Edit SETTINGS inside build_stella.py for model/grid/composition choices, and
-inside run_stella.py for runtime controls. Launch from the same directory:
+Edit the six visible choices inside build_stella.py and the three inside
+run_stella.py. Routine compiler and monitoring choices are inherited from
+BUILD_DEFAULTS and RUN_DEFAULTS in tools/stella_workflow.py:
 
 ```bash
 python3 build_stella.py
@@ -18,30 +19,51 @@ command-line arguments or asks interactive menu questions.
 
 | Setting | Current default | Meaning |
 | --- | --- | --- |
-| `model_file` | `'z37_model/generate_input/z37_2575_0490_comb02.hyd'` | Model .hyd/.abn/.dat or stem. Relative to the code checkout; matching inputs must be together. |
-| `output_dir` | `'output'` | Build requires a new folder; run selects that prepared folder. Relative to the launch directory. |
-| `frequency_groups` | `100` | Actual transport groups, integer 40..200. None keeps the source template. Fresh binaries and matching tables are built. |
+| `model_file` | `'z37_model/generate_input/z37_2575_0490_comb02_v100.hyd'` | Model .hyd/.abn/.dat or stem. Relative to the code checkout; matching inputs must be together. |
+| `frequency_groups` | `40` | Actual transport groups, integer 40..200. None keeps the source template. Fresh binaries and matching tables are built. |
 | `no_decay` | `True` | True removes Ni56 and its heating in the run copy; False retains supplied Ni56. Original inputs are unchanged. |
-| `opacity_skip` | `4` | Positive integer composition sampling stride. 1 samples every zone; 4 is the usual faster default. |
+| `opacity_skip` | `125` | Composition sampling stride. Larger values generate fewer samples and faster tables, but approximate composition more coarsely. With 411 zones, 125 generates four samples; 4 generates 103. This is a scientific accuracy choice. |
 | `end_days` | `300.0` | Absolute physical stopping age in days, not added duration. None retains the input/prepared endpoint unless end_time_seconds is set. |
-| `end_time_seconds` | `None` | Alternative absolute stopping age in seconds; set end_days=None when using it. |
-| `cc` | `'gcc'` | C compiler for Trefor. |
-| `fc` | `'gfortran'` | GNU Fortran compiler, version 10 or newer. |
-| `mpifc` | `'mpif90'` | Matching GNU MPI Fortran wrapper; ftn may be appropriate on GNU Cray environments. |
-| `launcher` | `'auto'` | auto selects srun under Slurm, mpirun otherwise. Explicit srun or mpirun are also accepted. |
-| `mpi_command` | `None` | Optional command string containing {ranks} and {exe}, e.g. srun --mpi=pmix -n {ranks} {exe}. No shell evaluation. |
+| `mpi_command` | `'mpirun --oversubscribe -n {ranks} {exe}'` | Optional command string containing {ranks} and {exe}, e.g. srun --mpi=pmix -n {ranks} {exe}. No shell evaluation. |
 
 
 Build end_days is the planned physical stopping age and determines opacity
 coverage; it is written into the prepared .dat. Build defaults to 300 days.
-Build-time changes require a fresh output_dir and new matching binaries/tables.
+Builds are stored automatically under .stella_builds/ in the checkout. There
+is no output-directory setting in the build script. New builds preserve older
+builds; latest.json changes only after the new build succeeds.
 
 ## Run settings
 
 | Setting | Current default | Meaning |
 | --- | --- | --- |
-| `output_dir` | `'output'` | Build requires a new folder; run selects that prepared folder. Relative to the launch directory. |
-| `end_days` | `None` | Absolute physical stopping age in days, not added duration. None retains the input/prepared endpoint unless end_time_seconds is set. |
+| `output_dir` | `'output'` | New lean run folder, relative to the launch directory. Only the run script has this setting. |
+| `build_dir` | `None` | None selects the latest successful build automatically; an explicit build path selects an older build. Relative paths start at the code checkout. |
+| `end_days` | `20` | Absolute physical stopping age in days, not added duration. None retains the input/prepared endpoint unless end_time_seconds is set. |
+
+
+## Automatic defaults (advanced)
+
+These keep the same behavior as before the settings simplification. To change
+one, add its key to the relevant entry script's SETTINGS dictionary after the
+`**workflow...DEFAULTS` line. Values recorded in build_settings.json and
+run_settings.json include these defaults.
+
+### Build defaults
+
+| Setting | Current default | Meaning |
+| --- | --- | --- |
+| `end_time_seconds` | `None` | Alternative absolute stopping age in seconds; set end_days=None when using it. |
+| `cc` | `'gcc'` | C compiler for Trefor. |
+| `fc` | `'gfortran'` | GNU Fortran compiler, version 10 or newer. |
+| `mpifc` | `'mpif90'` | Matching GNU MPI Fortran wrapper; ftn may be appropriate on GNU Cray environments. |
+| `launcher` | `'auto'` | auto selects srun under Slurm, mpirun otherwise. Explicit srun or mpirun are also accepted. |
+
+
+### Run defaults
+
+| Setting | Current default | Meaning |
+| --- | --- | --- |
 | `end_time_seconds` | `None` | Alternative absolute stopping age in seconds; set end_days=None when using it. |
 | `max_steps` | `10000000` | Step budget. None retains the input budget; explicit values also move the debug threshold beyond the budget. |
 | `max_seconds` | `None` | Optional hydro wall-time cap, seconds; None disables this script cap. Scheduler limits still apply. |
@@ -56,12 +78,16 @@ step budget without recompilation. The runner has no model, frequency, decay,
 compiler, or opacity-generator settings; it reads these from the completed
 build and never performs those tasks.
 
-Model input paths resolve from the code checkout. Both output_dir values
-resolve from the launch/submission directory and must identify the same folder.
-For example, launching from run_z37/ with output_dir="output" uses
-run_z37/output/. The build requires a new folder and writes build_complete.json
-only after preparation, compilation, Eve, and table generation succeed. The
-runner requires that marker and checks the prepared model/grid/files.
+Model input paths resolve from the code checkout. The run script selects the
+latest completed build by default, or a specific build_dir. It copies only
+runtime files into its new output_dir: executable, initial model/Ni profile,
+opacity tables, controls, grid metadata, and provenance. Sources, objects,
+compiler modules, Eve/opacity executables, and build logs remain in the cache.
+
+Run output_dir resolves from the launch/submission directory. For example,
+launching from run_z37/ with output_dir="output" uses run_z37/output/.
+The run folder must be new. A successful build is reusable for multiple fresh
+run folders; copied controls are independent of the saved build.
 
 A recorded hydro run cannot be automatically restarted. Build and run settings
 are saved as build_settings.json and run_settings.json. Shared validation is in

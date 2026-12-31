@@ -164,7 +164,7 @@ That historical reproduction used the old Ni floor and coarser opacity setup.
 
 Subsequent checks verified:
 
-- Twenty Python regressions for input validation, zero-Ni composition handling,
+- Twenty-two Python regressions for input validation, zero-Ni composition handling,
   output schedules, opacity age coverage, debug limits, grid selection, and
   build/run isolation, readiness and opacity coverage checks, settings path
   resolution, invalid settings, obsolete CLI rejection, and task order.
@@ -207,3 +207,16 @@ The [Fortran driver](../../tests/verify_radioactivity.trf) requires the
 matching generated includes, objects, and Trefor preprocessing from a prepared
 build; it is not a standalone Python test. Preserve its recorded build/run
 results when repeating the source-level heating checks.
+
+The lean-runtime layout was checked by staging a genuine 415-zone/40-group
+build into a fresh run folder and completing five hydro steps. Tests cover
+independent controls, no source-tree copies, latest-build selection, and
+preserving the previous selection after a failed build. This does not
+validate a full 300-day light curve.
+
+If startup reports `End of file` while opening opacity files with shortened
+names (for example `z371`), check `run/strad/strad.1`. STELLA reads only 160
+characters of its filename record. Wide template spacing used to truncate
+long model names. The Python workflow now writes a compact record during
+initialization and run staging, including for older cached builds. Existing
+opacity tables can be reused; no rebuild is needed for this filename fix.

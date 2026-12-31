@@ -8,20 +8,16 @@ from tools import stella_workflow as workflow
 
 # ================= EDIT BUILD SETTINGS HERE =================
 SETTINGS = {
-    "model_file": "z37_model/generate_input/z37_2575_0490_comb02.hyd",
-    "output_dir": "output",       # New folder, relative to launch directory
-    "frequency_groups": 100,      # 40..200; fixed for this build
+    **workflow.BUILD_DEFAULTS,     # Compiler defaults; normally leave these alone
+    "model_file": "z37_model/generate_input/z37_2575_0490_comb02_v100.hyd",
+    "frequency_groups": 40,      # 40..200; fixed for this build
     "no_decay": True,             # False retains supplied Ni56 heating
-    "opacity_skip": 4,            # Composition sampling stride
+    "opacity_skip": 125,          # Larger = fewer composition samples, faster tables
     "end_days": 300.0,            # Planned stop; tables cover at least this age
-    "end_time_seconds": None,     # Alternative: set end_days=None
-    "cc": "gcc",
-    "fc": "gfortran",
-    "mpifc": "mpif90",            # Matched GNU MPI wrapper
-    "launcher": "auto",           # srun under Slurm; mpirun otherwise
-    "mpi_command": None,          # Optional string with {ranks} and {exe}
+    "mpi_command": "mpirun --oversubscribe -n {ranks} {exe}",  # Local laptop; None for auto on cluster
 }
-# Model paths start at the code checkout; output paths start at launch cwd.
+# Builds are stored automatically under .stella_builds/ in the code checkout.
+# The run script alone selects an output directory.
 
 
 def main(settings=None):

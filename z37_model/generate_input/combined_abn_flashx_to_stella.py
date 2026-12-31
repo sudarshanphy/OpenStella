@@ -11,7 +11,7 @@ ncombine = 2   # must match hyd_flashx_to_stella.py
 # Must match the .hyd script.
 preserve_ranges = [(0,96)]
 
-outfile = "z37_2575_%04d_comb%02d.abn"%(num1,ncombine)
+outfile = "z37_2575_%04d_comb%02d_v100.abn"%(num1,ncombine)
 
 
 def make_blocks(Nold, ncombine, preserve_ranges):
@@ -59,7 +59,7 @@ mass_g = cvol * rho
 
 tener = 0.5 * rho * velx * velx + rho * eint + rho * gpot
 #idx = np.argwhere(tener > 0.0).flatten()
-idx = np.argwhere(velx > 1.0e6).flatten()
+idx = np.argwhere(velx > 1.0e7).flatten()
 
 if len(idx) == 0:
     raise RuntimeError("No zone found with tener > 0.0")

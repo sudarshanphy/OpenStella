@@ -14,13 +14,13 @@ script loads that completed setup and starts serial hydro only.
 ## 1. Decide build-time physics
 
 Edit SETTINGS near the top of build_stella.py. Its defaults select the
-332.246474-second z37 model, a new output folder named output, 100 frequency
+332.246474-second z37 model, 100 frequency
 groups, no radioactive decay, composition stride four, and planned age 300 days.
 
 Set frequency_groups=40 for a cheaper-grid comparison before building. Select
 another profile with model_file, keeping matching .hyd/.abn/.dat together.
 Changing frequency groups, mesh, composition, radioactive treatment, or table
-coverage requires a fresh build/output folder. Inputs remain unchanged.
+coverage requires a fresh build. Inputs remain unchanged.
 
 The build's end_days is absolute physical age and determines table coverage;
 it is also written into the prepared .dat as the planned endpoint. The FLASH
@@ -29,7 +29,9 @@ retains supplied Ni56 heating. The artificial Ni floor is removed in both.
 
 ## 2. Decide runtime controls
 
-Edit SETTINGS in run_stella.py. Keep the same output_dir as the builder.
+Edit SETTINGS in run_stella.py. Choose a new output_dir; the builder has no
+output-directory setting. build_dir=None automatically selects the latest
+successful build, or set it to a particular saved build path.
 end_days=None uses the prepared endpoint (300 days with default build settings).
 An explicit different end_days is allowed inside the built opacity coverage.
 max_steps defaults to 10_000_000; monitor thresholds and an optional hydro
@@ -41,10 +43,16 @@ It does not need the original ASCII inputs or compiler executables to run a
 completed build, but compatible runtime libraries must still be available.
 A recorded hydro run cannot be automatically restarted.
 
-Both output_dir settings are relative to the directory where Python is launched.
+Build workspaces are stored automatically under .stella_builds/ in the
+checkout. Each successful build is preserved, and latest.json points to the
+most recently completed one. Failed builds leave that selection unchanged.
+This cache is ignored by Git.
+
+Only the runner creates your output_dir, relative to its launch directory.
+It copies the executable, prepared initial model/Ni file, opacity tables,
+controls, and metadata. All source trees, objects, build executables, and
+build logs stay in the cache. Fresh runs can reuse the same saved build.
 Launching from run_z37/ with output_dir="output" uses run_z37/output/.
-The builder requires a new folder; the runner selects that existing completed
-folder. Model input paths in the builder resolve from the installed checkout.
 The [settings reference](docs/reference/SETTINGS.md) lists every setting.
 
 ## 3. Spock: PBS submission
@@ -92,7 +100,9 @@ build_job_id=$(qsub build.pbs)
 qsub -W depend=afterok:$build_job_id run.pbs
 ```
 
-Submit both from the same directory. Neither Python command is preceded by
+Submit the run from your desired output parent directory. The default uses
+the latest completed build; select build_dir explicitly when keeping multiple
+model/configuration builds in use. Neither Python command is preceded by
 mpirun: the builder invokes MPI internally, while the runner is serial.
 Old filename/flag arguments, stage settings, and qsub STELLA_MODEL variables
 are no longer used by the entry scripts.
@@ -106,7 +116,7 @@ python3 /projectU/sneopane/OpenStella/run_stella.py
 ```
 
 A separate one-core allocation can launch the second command after the build
-finishes, using the same shared output folder.
+finishes; the prepared build must be accessible from that allocation.
 
 ## 4. Slurm submission
 

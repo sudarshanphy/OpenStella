@@ -242,6 +242,14 @@ def compile_programs(args, work, env, stella_target="stella6y12m", opacity_targe
             raise SystemExit(f"Build did not produce {exe}")
 
 
+def write_stella_driver(path, model):
+    """Keep all five filenames inside STELLA's character*160 input record."""
+    record = f"{model} {model}.res {model} {model} {model}.1"
+    if len(record) > 160:
+        raise ValueError("Model name is too long for STELLA's 160-character filename record")
+    path.write_text("Run Results Model Nickel Opacity\n" + record + "\n")
+
+
 def initialize_model(args, work, env):
     """Select filenames in the driver files, then run Eve."""
     for subdir, template, target, old in (
@@ -251,9 +259,7 @@ def initialize_model(args, work, env):
         folder = work / "run" / subdir
         (folder / target).write_text((folder / template).read_text().replace(old, args.model))
     folder = work / "run/strad"
-    (folder / "strad.1").write_text((folder / "stradheadopa.1").read_text().replace(
-        "testh", args.model).replace("run.res", args.model + ".res").replace(
-        "opa.1", args.model + ".1").replace("\nrun ", "\n" + args.model + " "))
+    write_stella_driver(folder / "strad.1", args.model)
     atom = work / "run/vladsf/lineatom.dat"
     if not atom.exists():
         atom.symlink_to(work / "vladsf/lineatom.dat")
