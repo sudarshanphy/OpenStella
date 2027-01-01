@@ -35,7 +35,16 @@ _DEFINE
 @IOCONTrea
           "HUSED,RMAX,TREND,OLDL0,RC,HOLD,EDN,E,EUP,BND,EPSOLD,TOLD,
           TAUOLD,AMHT,EBurst,TBurst,AMNI,XMNI,
-          YENTOT,H,@HOLD_BAL,ETOT0,FREQ,FREQMN,DLOGNU,WEIGHT,HNT" ;
+          YENTOT,H,@HOLD_BAL,ETOT0,FREQ,FREQMN,DLOGNU,WEIGHT,HNT"
+@ResumeAppend
+      "IF(IOST>0)THEN;
+         WRITE(@term,*)' Invalid restart output record in ',NFILE;
+         STOP 31;
+       ENDIF;
+       CLOSE(Lunit);
+       OPEN(Lunit,FILE=NFILE,STATUS='OLD',FORM='UNFORMATTED',
+            POSITION='APPEND',IOSTAT=IOST);
+       IF(IOST^=0) STOP 32;" ;
 
 -- _TRACE "WRITE(*,'(A,1P,E15.3,A)')' EKO=',EKO,";
 
@@ -51,7 +60,7 @@ _INCLUDE stsave;
     _Select
       _1  mode=='rm' ! mode=='RM' [<*readmodel: read initial static *>; ]
       _11 mode=='cm' ! mode=='CM' [<*contmodel: read from .prf *>; ]
-      _2  mode=='rc' ! mode=='RC' [<*readcurve : *>; ]
+      _2  mode=='rc' ! mode=='RC' [<*readcurve: *>; ]
       _3  mode=='wm' ! mode=='WM' [<*writemodel: *>;]
       _4  mode=='wc' ! mode=='WC' [<*writecurve: *>;]
       _5  mode=='we' ! mode=='WE' [<*writeeve:   *>;]
@@ -106,6 +115,7 @@ End;
     30:LUNIT=-1; -- EOF reached
 
 %_readcurve:
+    @wterm ' STELLA_RESTART_IO_V1';
     @OpenFile;
     @wterm ' crv opened';
     _Repeat
@@ -114,6 +124,7 @@ End;
     @wterm ' crv read lsaved=',lsaved;
     _Until IOST ^= 0;
     20:
+    @ResumeAppend;
     NFILE=Depfile;
     LUNIT=22;
     @Openfile;
@@ -123,6 +134,7 @@ End;
       @wterm ' depos read lsaved=',lsaved;
     _Until IOST ^= 0;
     130:
+    @ResumeAppend;
     NFILE=Flxfile;
     LUNIT=23;
     @Openfile;
@@ -137,6 +149,7 @@ End;
       @wterm ' flux read lsaved=',lsaved;
     _Until IOST ^= 0;
     230:
+    @ResumeAppend;
     Lsaved=0;
 %_stinfocurve:  !!! very strange code,
     @OpenFile;

@@ -112,16 +112,79 @@ radioactive and non-radioactive runs.
 
 ## 5. Restarts and scheduler stops
 
-The build and run scripts separate preparation from evolution. run_stella.py
-starts a completed build and refuses an existing
-`run_status.json`. Deleting that file is not a validated restart procedure.
+Use `restart_stella.py` to continue a stopped run into a **new** directory.
+Edit its SETTINGS, for example:
 
-The legacy code has `NSTA/NSTB`, `JSTART`, and binary record continuation
-machinery. A safe manual restart must match record selection, time, step,
-paired profile/curve/flux/deposition files, dimensions, source version, and
-opacity setup. Back up the whole work directory first and consult the active
-initializer and [stradio.trf](../../src/stradio.trf). A tested automated
-restart path is future work; this guide does not claim one exists.
+```python
+"source_dir": "output",
+"output_dir": "output_restart",
+"restart_build_dir": None,  # Older binaries need a compatible corrected build here.
+"end_days": None,  # Retain the original absolute stopping age.
+```
+
+Then run `python3 restart_stella.py` in a one-core allocation. The source
+solver must have stopped, and its `run_status.json` must exist. No compilation,
+Eve initialization, or opacity generation is required when the solver already
+has the restart I/O fix. For an older solver, set `restart_build_dir` to a
+completed corrected build with identical effective inputs, dimensions, and
+physics. A compatible corrected build was saved locally during this session;
+see [the detailed handoff log](../../RESTART_WORK_LOG.md). An explicit endpoint
+must be later than the checkpoint and inside the prepared opacity coverage.
+The original run remains unchanged; restart output lives in its new folder.
+
+The implementation in [stella_restart.py](../../tools/stella_restart.py):
+
+- Copies the stopped run's initial model, Ni distribution, controls, grid
+  metadata, and opacity tables, independently of the latest build. Uses its
+  executable when corrected, or validates/copies a compatible corrected solver
+  from `restart_build_dir`. Uncorrected binaries are rejected.
+- Requires a complete `.prf/.crv/.dep/.flx` set. Checks record markers, matching
+  batch counts, compiled dimensions, state finiteness, and curve/flux times.
+  Truncated or inconsistent sets are rejected; automatic rollback of a torn
+  checkpoint is not implemented.
+- Sets normal-run `NSTA/NSTB` to read the last profile and continue normal
+  checkpoint output. Moves the Jacobian debug threshold beyond the resumed
+  step budget. `max_steps` is an additional budget, rounded by legacy MBATCH.
+- Starts fresh text diagnostics, avoiding the Fortran `STATUS='NEW'` collision
+  with an existing `.res`, `.bm`, or `.swd`. Existing binary curve/flux history
+  is retained; `.swd`, `.res`, balance, and progress diagnostics belong to the
+  new segment and are not merged with old text diagnostics.
+- Skips prescribed output times at or before checkpoint **proper** time to
+  prevent the legacy `%ALO` loop from extrapolating backward. Since observer
+  time is earlier by R/c, this conservative cutoff can omit scheduled samples
+  in that short interval. Regular step/flux diagnostics continue normally.
+- Writes `restart.json` with source path, saved step/time, checkpoint hashes,
+  executable hash, and the continuation method.
+
+Supported: standard GNU serial runner builds with four-byte little-endian
+record markers/integers/logicals, eight-byte state reals, NVARS=3, MAXDER=4,
+Natom=15, CONV=F, Givdtl=F, normal negative NSTA/NSTB, and the runner's standard
+positive prescribed-output schedule. Other formats/configurations are rejected.
+Do not delete `run_status.json` or relaunch the executable in the original folder.
+
+This is a **cold continuation**, not an exact solver-state restore. The active
+`begradsepOld.trf` forces JSTART=0, and [stradio.trf](../../src/stradio.trf)
+saves Y(:,1), not the full multistep history or Eddington interpolation state.
+The solver recalculates radiation factors during startup. Avoid claiming
+bit-for-bit equivalence or accepting production light curves without comparison
+to uninterrupted evolution at common physical times, including energy balance,
+luminosity, temperature, and shock structure. An exact restart would additionally
+need a versioned checkpoint containing the integrator/radiation state and output
+cursor, with a consistent committed set of companion files.
+
+Validation on 31 December 2026 used a copy of the stopped 411-zone, 40-group
+z37 run in `output/`. Direct relaunch reproduced `Cannot open file ...res:
+File exists`. Unfiltered legacy continuation also requested output at 864 s,
+earlier than its 1011.836384 s checkpoint. A diagnostic continuation reached
+step 1277 at 1225.529973 s, but inspection then exposed loss of old curve history:
+Trefor silently omitted `<*readcurve : *>` because of the space before `:`.
+The fix changes that reference to `<*readcurve: *>` and explicitly reopens all
+three output histories in append position after reading. The corrected solver
+continued step 1000 to 1010, preserved the original byte prefixes of all four
+checkpoint files, then continued that result again to step 1018. Both corrected
+runs exited with code 0 and passed their endpoint and checkpoint-consistency
+checks. Python corruption/staging/runner checks also passed. These are
+operational restart tests, not a scientific equivalence certification.
 
 During monitored hydro, SIGTERM is forwarded to the solver process group.
 The monitor retains existing periodic checkpoints and records its reason;

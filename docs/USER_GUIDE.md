@@ -200,11 +200,12 @@ requires a fresh build. run_stella.py reads the completed setup; runtime
 settings cannot change its frequency groups or radioactive composition.
 A stopping age beyond the prepared opacity coverage requires a new build.
 
-The run script starts the prepared initial model; it does not resume a
-finished hydro run and refuses an existing run_status.json. The legacy
-Fortran has checkpoint continuation machinery, but these scripts do not
-automate it. See the restart discussion in the troubleshooting chapter before
-manipulating .prf/.crv or NSTA/NSTB.
+The run script starts the prepared initial model and refuses an existing run
+directory. To continue a stopped run, edit SETTINGS in restart_stella.py and
+run it on one core. It preserves the source and stages its checkpoint set,
+executable, and tables in a new directory. This is a legacy cold restart;
+scientific agreement with uninterrupted evolution still needs validation.
+See the restart discussion in the troubleshooting chapter for requirements.
 
 ## 6. Preparing a recombination study
 

@@ -41,7 +41,9 @@ The runner does not contain frequency, model, composition, compiler, or MPI
 launcher choices. It reads them from setup.json and build_complete.json.
 It does not need the original ASCII inputs or compiler executables to run a
 completed build, but compatible runtime libraries must still be available.
-A recorded hydro run cannot be automatically restarted.
+A stopped hydro run can be continued with `restart_stella.py` into a new output
+directory. This is a legacy cold restart; see the
+[restart requirements](docs/reference/TROUBLESHOOTING_AND_VALIDATION.md#5-restarts-and-scheduler-stops).
 
 Set build_dir in build_stella.py to a new named directory, for example
 /projectU/sneopane/OpenStellaBuilds/z37_2575_40g. None generates a name under
@@ -157,8 +159,8 @@ The default guards stop after 100 accepted steps below 1e-10 physical seconds
 or 600 wall seconds without an accepted step. max_seconds is an optional
 hydro-only wall cap, disabled by default. Scheduler limits still apply.
 SIGTERM during monitored hydro stops the solver and preserves existing
-periodic checkpoints; no fresh checkpoint is forced. Automatic restart is
-not implemented.
+periodic checkpoints; no fresh checkpoint is forced. Use `restart_stella.py`
+explicitly after stopping; scheduler requeue and automatic retry are not implemented.
 
 ## 6. Compilation selections and their reasons
 

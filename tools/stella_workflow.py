@@ -379,6 +379,10 @@ def run_hydrodynamics(run):
     dat = run.work / "run/strad" / (run.args.model + ".dat")
     target = dat_record(dat, "abs(NSTA)")[3] * 86400
     maximum = int(dat_record(dat, "NSTMAX")[0])
+    # BEGIN adds the saved step and rounds the budget to a checkpoint batch.
+    maximum += run.audit.get("restart_step", 0)
+    batch = int(dat_record(dat, "NSTMAX")[4])
+    maximum = ((maximum + batch - 1) // batch) * batch
     log = (run.work / "logs/stella.log").read_text(errors="replace")
     fatal = bool(re.search(r"Fortran runtime error|H=HMIN: KFLAG=|STRUCTURALLY singular|SIGSEGV", log))
     last = result["last_progress"]

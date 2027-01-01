@@ -278,7 +278,6 @@ class StellaRunnerTests(unittest.TestCase):
     def test_only_completed_build_is_published_as_latest(self):
         source=self.prepared()
         cache=Path(self.temporary.name) / "cache"
-        cache.mkdir()
         args=mock.Mock(model="test",opacity_time_bounds=[1,300])
         build=workflow.Run(args,source,{}, {},300*86400,40)
         with mock.patch.object(workflow,"BUILD_ROOT",cache), contextlib.redirect_stdout(io.StringIO()):
@@ -289,6 +288,19 @@ class StellaRunnerTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 workflow.finish_build(build)
             self.assertEqual((cache/"latest.json").read_bytes(),selected)
+
+    def test_named_build_directory_and_existing_directory_guard(self):
+        destination = Path(self.temporary.name) / "named_build"
+        options = workflow.merge_settings(builder.SETTINGS,
+                      {"model_file": str(self.stem), "build_dir": str(destination),
+                       "opacity_skip": 4})
+        with mock.patch.object(workflow.shutil, "which", return_value="/usr/bin/tool"):
+            build = workflow.configure_build(options)
+        self.assertEqual(build.work, destination)
+        self.assertFalse(destination.exists())
+        destination.mkdir()
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            workflow.configure_build(options)
 
     def test_runtime_rejects_invalid_values(self):
         for invalid in ({"max_steps": 1.5}, {"small_dt_steps": 0}, {"stall_seconds": float("inf")},

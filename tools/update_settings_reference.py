@@ -8,10 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import build_stella  # noqa: E402
 import run_stella  # noqa: E402
+import restart_stella  # noqa: E402
 
 NOTES = {
     "model_file": "Model .hyd/.abn/.dat or stem. Relative to the code checkout; matching inputs must be together.",
-    "output_dir": "New lean run folder, relative to the launch directory. Only the run script has this setting.",
+    "output_dir": "New lean run or restart folder, relative to the launch directory. Existing folders are never overwritten.",
+    "source_dir": "Stopped run to continue, relative to the launch directory. Its checkpoint set, executable, and tables are reused; the source stays unchanged.",
+    "restart_build_dir": "None reuses the source solver if it has the restart I/O fix. For older runs, select a completed corrected build with matching inputs, grid, and physics. Relative to launch directory.",
     "build_dir": "Build script: new directory to create; None generates a name under .stella_builds/. Run script: completed build to reuse; None selects the latest successful build. Relative paths start at the code checkout.",
     "end_days": "Absolute physical stopping age in days, not added duration. None retains the input/prepared endpoint unless end_time_seconds is set.",
     "max_steps": "Step budget. None retains the input budget; explicit values also move the debug threshold beyond the budget.",
@@ -32,7 +35,7 @@ NOTES = {
 
 
 def render():
-    keys=set(build_stella.SETTINGS) | set(run_stella.SETTINGS)
+    keys=set(build_stella.SETTINGS) | set(run_stella.SETTINGS) | set(restart_stella.SETTINGS)
     assert set(NOTES)==keys, "Document every setting"
     def table(settings):
         return "| Setting | Current default | Meaning |\n| --- | --- | --- |\n" + "\n".join(
@@ -70,6 +73,15 @@ when building outside the checkout.
 
 """ + table({k:v for k,v in run_stella.SETTINGS.items() if k not in run_stella.workflow.RUN_DEFAULTS}) + """
 
+## Restart settings
+
+""" + table({k:v for k,v in restart_stella.SETTINGS.items() if k not in restart_stella.workflow.RUN_DEFAULTS}) + """
+
+Run python3 restart_stella.py in a one-core allocation after editing these
+settings. It uses a fresh output directory and the stopped run's own binary
+and tables. This is a legacy cold continuation, not an exact solver-state
+restore. See [restart requirements and validation](TROUBLESHOOTING_AND_VALIDATION.md#5-restarts-and-scheduler-stops).
+
 ## Automatic defaults (advanced)
 
 These keep the same behavior as before the settings simplification. To change
@@ -102,7 +114,8 @@ launching from run_z37/ with output_dir="output" uses run_z37/output/.
 The run folder must be new. A successful build is reusable for multiple fresh
 run folders; copied controls are independent of the saved build.
 
-A recorded hydro run cannot be automatically restarted. Build and run settings
+Recorded runs can be continued with restart_stella.py within its documented
+constraints; run_stella.py remains for fresh runs. Build and run settings
 are saved as build_settings.json and run_settings.json. Shared validation is in
 tools/stella_workflow.py; low-level build/monitor code is in
  tools/run_stella_local.py. The short entry scripts show the task order and
@@ -123,7 +136,7 @@ def main():
     if args.check:
         if not path.exists() or path.read_text() != expected:
             parser.exit(1, "Settings reference is out of date; regenerate it.\n")
-        print("Settings reference matches both scripts.")
+        print("Settings reference matches build, run, and restart scripts.")
     else:
         path.write_text(expected)
         print(path)
